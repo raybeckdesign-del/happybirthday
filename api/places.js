@@ -51,7 +51,8 @@ export default async function handler(req, res) {
     const data = await r.json();
     if (!r.ok) {
       console.error('Places error', r.status, JSON.stringify(data).slice(0, 500));
-      return res.status(502).json({ error: 'Business search failed. Check the Google key and that Places API (New) is enabled.' });
+      const why = String(data?.error?.message || data?.error?.status || r.status).slice(0, 200);
+      return res.status(502).json({ error: `Google said: ${why}` });
     }
     const places = (data.places || [])
       .filter((p) => !p.businessStatus || p.businessStatus === 'OPERATIONAL')

@@ -334,3 +334,7 @@ begin
     alter publication supabase_realtime add table public.friendships;
   end if;
 end $$;
+
+-- Deleting circles (also in supabase/circle-delete.sql) ----------------------
+drop policy if exists "delete my circle" on public.circles;
+create policy "delete my circle" on public.circles for delete using (created_by = auth.uid());

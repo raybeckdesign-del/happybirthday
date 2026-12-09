@@ -82,7 +82,7 @@ async function load() {
   if (!sb || !S.uid) return;
   const [p, c, m, cl, g] = await Promise.all([
     sb.from('profiles').select('*'),
-    sb.from('circles').select('id,name,code,created_at'),
+    sb.from('circles').select('id,name,code,created_by,created_at'),
     sb.from('members').select('circle_id,user_id,created_at'),
     sb.from('claims').select('target,year,by_user'),
     sb.from('gifts').select('*').order('created_at', {ascending: false}).limit(1000),
@@ -259,7 +259,8 @@ function vCircle() {
       const c = S.circles[S.circle], mem = Object.values(S.members).filter(m => m.circle === S.circle);
       h += `<p class="mute" style="margin:0;font-size:14px">${esc(c.name)} circle · ${mem.length} ${mem.length === 1 ? 'person' : 'people'} · ${soonN} ${soonN === 1 ? 'birthday' : 'birthdays'} in the next month</p>
       ${ps.length ? `<div class="list">${ps.map(rowP).join('')}</div>` : `<p class="mute" style="margin:0;font-size:14px">Nobody else is here yet. Invite people below.</p>`}
-      <div class="row" style="border:1.5px dashed #c9c1e6;border-radius:18px;padding:14px 16px"><div style="flex:1"><p style="margin:0;font-weight:600;font-size:14px">Grow the circle</p><p class="mute" style="margin:2px 0 0;font-size:12px">Invite code <b style="letter-spacing:.08em;color:var(--ink)">${esc(c.code)}</b>. Send the invite link by text.</p></div><button class="btn dark s" data-act="copy" data-id="${esc(c.code)}">Invite</button></div>`;
+      <div class="row" style="border:1.5px dashed #c9c1e6;border-radius:18px;padding:14px 16px"><div style="flex:1"><p style="margin:0;font-weight:600;font-size:14px">Grow the circle</p><p class="mute" style="margin:2px 0 0;font-size:12px">Invite code <b style="letter-spacing:.08em;color:var(--ink)">${esc(c.code)}</b>. Send the invite link by text.</p></div><button class="btn dark s" data-act="copy" data-id="${esc(c.code)}">Invite</button></div>
+      ${c.created_by === S.uid ? `<button class="btn ghost s" style="align-self:flex-start;color:#9b1c1c" data-act="delcircle" data-id="${esc(c.id)}">Delete this circle</button>` : `<button class="btn ghost s" style="align-self:flex-start" data-act="leavecircle" data-id="${esc(c.id)}">Leave this circle</button>`}`;
     }
   }
   h += `<h2>Circles</h2><p class="mute" style="margin:0;font-size:14px">A circle is a family, friend group or team that looks after each other's birthdays.</p>
@@ -450,6 +451,13 @@ document.addEventListener('click', async e => {
   if (a === 'befriend') { const f = S.friends[id]; await befriend(id, t.dataset.name || f?.name); }
   if (a === 'unfriend') { const f = S.friends[id]; const nmx = f?.name || nm(id); if (f?.status !== 'accepted' || confirm(`Remove ${nmx} as a friend?`)) await act(sb.from('friendships').delete().eq('a', S.uid < id ? S.uid : id).eq('b', S.uid < id ? id : S.uid), f?.status === 'accepted' ? 'Friend removed.' : 'Request removed.'); }
   if (a === 'copyadd') { const u = S.profiles[S.uid]?.username, l = `${location.origin}/#add-${u}`; try { await navigator.clipboard.writeText(`Add me on Happy Birthday: ${l}`); flash('Link copied. Paste it in a text.'); } catch (_) { flash('Send this link: ' + l); } }
+  if (a === 'delcircle') { const c = S.circles[id];
+    if (c && confirm(`Delete the ${c.name} circle? Everyone in it is removed from it. Gifts already sent are kept.`)) {
+      const r = await sb.from('circles').delete().eq('id', id).select('id');
+      if (r.error || (Array.isArray(r.data) && !r.data.length)) { console.error(r.error); flash(r.error ? 'Could not delete it. Please try again.' : 'Deleting circles needs one more setup step (circle-delete.sql).'); }
+      else { S.circle = null; flash(`${c.name} was deleted.`); await load(); } } }
+  if (a === 'leavecircle') { const c = S.circles[id];
+    if (c && confirm(`Leave the ${c.name} circle?`)) { if (await act(sb.from('members').delete().eq('circle_id', id).eq('user_id', S.uid), `You left ${c.name}.`)) { S.circle = null; render(); } } }
   if (a === 'restart') { S.auth = 'start'; render(); }
   if (a === 'signout') { await sb.auth.signOut(); }
 });

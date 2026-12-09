@@ -19,10 +19,11 @@ const TABS = ['home', 'circle', 'chains', 'shop', 'me', 'wallet'];
 const GOALS = [30, 50, 60, 100, 150];
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (_) { return null; } };
 
-const S = {uid: null, email: '', profiles: {}, circles: {}, members: {}, claims: {}, gifts: {}, pots: {}, chips: {}, potsOff: true, loaded: false, tab: 'home', open: null,
+const S = {uid: null, email: '', profiles: {}, circles: {}, members: {}, claims: {}, gifts: {}, pots: {}, chips: {}, potsOff: true, friends: {}, friendsOff: true, findQ: '', found: null, pendingAdd: store('hb-add'), loaded: false, tab: 'home', open: null,
   pendingJoin: store('hb-join'), failed: '', circle: null, shopFor: '', compose: null, auth: 'start',
   zip: store('hb-zip') || '', stype: 'any', q: '', places: null, searching: false, searchErr: ''};
 let sb = null, potCh = null;
+const slug = n => (n.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '').slice(0, 14) || 'friend');
 
 /* ---------- helpers ---------- */
 const tint = id => TINTS[[...String(id)].reduce((a, c) => a + c.charCodeAt(0), 0) % TINTS.length];
@@ -42,14 +43,18 @@ function when(n) {
   const md = `${MON[n.dt.getMonth()]} ${n.dt.getDate()}`;
   return n.days === 0 ? 'Today' : n.days === 1 ? 'Tomorrow' : n.days < 7 ? DAY[n.dt.getDay()] : n.days < 14 ? `${DAY[n.dt.getDay()].slice(0, 3)}, ${md}` : md;
 }
+const friendIds = () => Object.values(S.friends).filter(f => f.status === 'accepted' && S.profiles[f.uid]).map(f => f.uid);
+const placeName = cid => cid === 'friends' ? 'friends' : (S.circles[cid]?.name || 'your') + ' circle';
 const myCircles = () => Object.values(S.members).filter(m => m.uid === S.uid && S.circles[m.circle]).sort((a, b) => a.at - b.at).map(m => m.circle);
 function people(cid) {
   const mine = new Set(cid ? [cid] : myCircles()), out = {};
-  for (const m of Object.values(S.members)) {
-    if (!mine.has(m.circle) || m.uid === S.uid || out[m.uid]) continue;
-    const n = nextB(S.profiles[m.uid]?.birthday); if (!n) continue;
-    out[m.uid] = {uid: m.uid, circle: m.circle, n, claim: S.claims[m.uid + '_' + n.year]};
-  }
+  const add = (uid, circle) => {
+    if (uid === S.uid || out[uid]) return;
+    const n = nextB(S.profiles[uid]?.birthday); if (!n) return;
+    out[uid] = {uid, circle, n, claim: S.claims[uid + '_' + n.year]};
+  };
+  for (const m of Object.values(S.members)) if (mine.has(m.circle)) add(m.uid, m.circle);
+  if (!cid || cid === 'friends') for (const uid of friendIds()) add(uid, 'friends');
   return Object.values(out).sort((a, b) => a.n.days - b.n.days);
 }
 const giftLabel = g => g.kind === 'custom' || g.kind === 'local' ? (g.label || 'A gift') : (GIFTS.find(x => x[0] === g.kind)?.[1] || 'A gift');
@@ -76,7 +81,7 @@ const inviteLink = code => `${location.origin}/#join-${code}`;
 async function load() {
   if (!sb || !S.uid) return;
   const [p, c, m, cl, g] = await Promise.all([
-    sb.from('profiles').select('id,name,birthday'),
+    sb.from('profiles').select('*'),
     sb.from('circles').select('id,name,code,created_at'),
     sb.from('members').select('circle_id,user_id,created_at'),
     sb.from('claims').select('target,year,by_user'),
@@ -94,9 +99,17 @@ async function load() {
   if (!S.potsOff) {
     S.pots = Object.fromEntries(pt.data.map(r => [r.id, {id: r.id, to: r.to_user, by: r.created_by, spot: r.spot, goal: r.goal, note: r.note, gift: r.gift, at: Date.parse(r.created_at)}]));
     S.chips = Object.fromEntries(ch.data.map(r => [r.pot + '_' + r.user_id, {pot: r.pot, uid: r.user_id, amount: r.amount, note: r.note, at: Date.parse(r.created_at)}]));
-    if (!potCh) { potCh = sb.channel('hb-pots'); for (const table of ['pots', 'chips']) potCh.on('postgres_changes', {event: '*', schema: 'public', table}, soon); potCh.subscribe(); }
+  }
+  const fr = await sb.rpc('my_friends');
+  S.friendsOff = !!fr.error;
+  if (!S.friendsOff) S.friends = Object.fromEntries((fr.data || []).map(r => [r.other, {uid: r.other, name: r.name, username: r.username, status: r.status, incoming: r.incoming}]));
+  if (!potCh && !(S.potsOff && S.friendsOff)) {
+    potCh = sb.channel('hb-more');
+    for (const table of [...(S.potsOff ? [] : ['pots', 'chips']), ...(S.friendsOff ? [] : ['friendships'])]) potCh.on('postgres_changes', {event: '*', schema: 'public', table}, soon);
+    potCh.subscribe();
   }
   S.loaded = true;
+  if (S.pendingAdd && S.profiles[S.uid] && !S.friendsOff) await addByLink(S.pendingAdd);
   if (S.pendingJoin && S.profiles[S.uid]) await joinCode(S.pendingJoin);
   render();
 }
@@ -108,6 +121,26 @@ async function act(promise, okMsg) {
   if (okMsg) flash(okMsg);
   await load();
   return r;
+}
+async function addByLink(name) {
+  S.pendingAdd = null; store('hb-add', null);
+  if (location.hash.startsWith('#add-')) history.replaceState(null, '', '#circle');
+  const r = await sb.rpc('search_people', {q: name});
+  const p = (r.data || []).find(x => x.username === name.toLowerCase());
+  if (!p) { flash(`Nobody has the username @${name}.`); return; }
+  await befriend(p.id, p.name);
+}
+async function befriend(id, name) {
+  const r = await sb.rpc('add_friend', {target: id});
+  if (r.error) { console.error(r.error); flash('That did not work. Please try again.'); return; }
+  const fn = (name || 'them').split(' ')[0];
+  flash(r.data === 'accepted' ? `You and ${fn} are now friends.` : r.data === 'requested' ? `Friend request sent to ${fn}.` : r.data === 'pending' ? `Your request to ${fn} is waiting.` : `You and ${fn} are already friends.`);
+  await load(); if (S.found) await findPeople();
+}
+async function findPeople() {
+  if (S.findQ.length < 2) { S.found = null; render(); return; }
+  const r = await sb.rpc('search_people', {q: S.findQ});
+  S.found = r.error ? [] : r.data; render();
 }
 async function joinCode(code) {
   S.pendingJoin = null; store('hb-join', null);
@@ -127,12 +160,14 @@ function vSignIn() {
   ${S.auth === 'sent' ? `<div class="card stack" style="gap:8px"><h2>Check your email</h2><p class="mute" style="margin:0;font-size:15px">We sent a sign-in link to <b>${esc(S.email)}</b>. Open it on this device to continue.</p><button class="btn ghost s" style="align-self:flex-start" data-act="restart">Use a different email</button></div>`
   : `<form class="stack" data-form="signin"><div><label for="em">Your email</label><input id="em" name="email" type="email" required autocomplete="email" inputmode="email" value="${esc(S.email)}"></div>
     <button class="btn">Send me a sign-in link</button><p class="mute" style="margin:0">No password. We email you a link each time you sign in on a new device.</p></form>`}
-  ${S.pendingJoin ? `<p class="mute">After you sign in, you'll join the circle with code <b>${esc(S.pendingJoin)}</b>.</p>` : ''}</div>`;
+  ${S.pendingJoin ? `<p class="mute">After you sign in, you'll join the circle with code <b>${esc(S.pendingJoin)}</b>.</p>` : ''}
+  ${S.pendingAdd ? `<p class="mute">After you sign in, you'll be friends with <b>@${esc(S.pendingAdd)}</b>.</p>` : ''}</div>`;
 }
 function profileForm(p, intro) {
   const [m, d] = (p.birthday || '-').split('-');
   return `<form class="stack" data-form="profile">
     <div><label for="pn">Your name</label><input id="pn" name="name" required maxlength="40" autocomplete="name" value="${esc(p.name || '')}"></div>
+    ${S.friendsOff ? '' : `<div><label for="pu">Username</label><input id="pu" name="username" maxlength="20" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="${intro ? 'Leave blank and we pick one' : 'yourname'}" value="${esc(p.username || '')}"><p class="mute" style="margin:6px 0 0">Friends find you by @username. Letters, numbers, _ and . only.</p></div>`}
     <div><label>Your birthday</label><div class="two">
       <select name="m" aria-label="Birthday month" required><option value="">Month</option>${MON.map((x, i) => { const v = String(i + 1).padStart(2, '0'); return `<option value="${v}"${m === v ? ' selected' : ''}>${x}</option>`; }).join('')}</select>
       <select name="d" aria-label="Birthday day" required><option value="">Day</option>${Array.from({length: 31}, (_, i) => { const v = String(i + 1).padStart(2, '0'); return `<option value="${v}"${d === v ? ' selected' : ''}>${i + 1}</option>`; }).join('')}</select>
@@ -155,9 +190,11 @@ function vHome() {
   let h = `<div class="stack">${header()}`;
   if (fresh.length) h += `<button class="card row" data-act="open" data-id="${esc(fresh[0].id)}" style="border:0;background:var(--sun);color:#1b1530;text-align:left;cursor:pointer;font:inherit">${giftIcon(28, '#1b1530')}
     <span style="flex:1"><b style="display:block;font-weight:600">${esc(names(givers(fresh[0])))} thought of you</b><span style="font-size:13px">${fresh.length > 1 ? `${fresh.length} gifts are waiting.` : 'A gift is waiting.'} Tap to open.</span></span></button>`;
-  if (!circles.length) return h + `<div class="hero"><p class="tag" style="color:#e4deff">Start here</p><h2 style="font-size:22px">Your circle is empty</h2><p class="sub">Start a circle for your family, friends or team, or join one with a code someone sent you.</p><a class="btn w" href="#circle" style="display:grid;place-items:center;text-decoration:none">Start or join a circle</a></div>${sponsor()}</div>`;
+  const asks = Object.values(S.friends).filter(f => f.status === 'pending' && f.incoming);
+  if (asks.length) h += `<div class="card stack" style="gap:10px;background:#e4deff"><h2>Friend ${asks.length === 1 ? 'request' : 'requests'}</h2>${asks.map(f => `<div class="row" style="gap:8px"><div style="flex:1"><b style="display:block;font-weight:600">${esc(f.name)}</b><span class="mute" style="font-size:12px">${f.username ? '@' + esc(f.username) + ' · ' : ''}wants to be friends</span></div><button class="btn s" data-act="befriend" data-id="${esc(f.uid)}">Accept</button><button class="btn ghost s" data-act="unfriend" data-id="${esc(f.uid)}">Decline</button></div>`).join('')}</div>`;
+  if (!circles.length && !friendIds().length) return h + `<div class="hero"><p class="tag" style="color:#e4deff">Start here</p><h2 style="font-size:22px">Your circle is empty</h2><p class="sub">Find friends by name, start a circle for your family or team, or join one with a code someone sent you.</p><a class="btn w" href="#circle" style="display:grid;place-items:center;text-decoration:none">Find friends or start a circle</a></div>${sponsor()}</div>`;
   if (nudge) h += `<div class="hero"><p class="tag" style="color:#e4deff">Nobody has this covered yet</p>
-    <div class="row">${av(nudge.uid, 52)}<div><h2 style="font-size:22px">${esc(first(nudge.uid))}'s birthday</h2><p class="sub">${esc(when(nudge.n))} · ${esc(S.circles[nudge.circle]?.name)} circle · Be the first to remember</p></div></div>
+    <div class="row">${av(nudge.uid, 52)}<div><h2 style="font-size:22px">${esc(first(nudge.uid))}'s birthday</h2><p class="sub">${esc(when(nudge.n))} · ${nudge.circle === 'friends' ? 'Your friend' : esc(placeName(nudge.circle))} · Be the first to remember</p></div></div>
     <div class="two"><button class="btn w" data-act="claim" data-id="${esc(nudge.uid)}">I've got this one</button><button class="btn o" data-act="shopfor" data-id="${esc(nudge.uid)}">Send something</button></div></div>`;
   const pots = S.potsOff ? [] : openPots();
   if (pots.length) h += `<div class="stack" style="gap:10px"><h2>Group gifts</h2><p class="mute" style="margin:0">Chip in together. They won't see it until it's sent.</p>${pots.map(vPot).join('')}</div>`;
@@ -165,7 +202,7 @@ function vHome() {
   h += `<div class="stack" style="gap:10px"><h2>Thinking of you</h2><p class="mute" style="margin:0">No birthday needed. Small gifts count.</p>
     <div class="gifts">${GIFTS.slice(0, 3).map(g => `<button class="gift" style="background:${g[3]}" data-act="send" data-kind="${g[0]}">${g[1]}<small>${g[2]}</small></button>`).join('')}</div></div>`;
   h += sponsor();
-  h += `<div><h2 style="margin-bottom:4px">Coming up</h2>${ps.length ? `<div class="list">${ps.slice(0, 8).map(rowP).join('')}</div>` : `<p class="mute">Nobody in your circles has joined yet. Invite people from the Circle tab.</p>`}</div>`;
+  h += `<div><h2 style="margin-bottom:4px">Coming up</h2>${ps.length ? `<div class="list">${ps.slice(0, 8).map(rowP).join('')}</div>` : `<p class="mute">Nobody here yet. Find friends or invite people from the Circle tab.</p>`}</div>`;
   return h + `<p class="mute">Early version: gifts are promises with a note. Nobody is charged yet; make good on it in person.</p></div>`;
 }
 function rowP(p) {
@@ -186,24 +223,47 @@ function vGift(g) {
   if (g.to !== S.uid) return h + `</div>`;
   if (!g.thanked) return h + `<button class="btn dark" data-act="thank" data-id="${esc(g.id)}">Say thank you to ${esc(names(from))}</button></div>`;
   h += `<div style="border-radius:24px;border:1.5px solid var(--vio);padding:20px;display:flex;flex-direction:column;gap:14px"><p class="mute" style="margin:0;font-size:13px">Thanks sent. This gift is part of a chain:</p>${chainLine(gs, !!next)}`;
-  if (next) h += `<h2 style="font-size:20px">Pass it on?</h2><p class="mute" style="margin:0;font-size:14px">${next.claim ? `Think of ${esc(first(next.uid))}, whose birthday is ${esc(when(next.n))}.` : `${esc(first(next.uid))}'s birthday is ${esc(when(next.n))}, and nobody in your ${esc(S.circles[next.circle]?.name)} circle has it covered yet.`}</p>
+  if (next) h += `<h2 style="font-size:20px">Pass it on?</h2><p class="mute" style="margin:0;font-size:14px">${next.claim ? `Think of ${esc(first(next.uid))}, whose birthday is ${esc(when(next.n))}.` : `${esc(first(next.uid))}'s birthday is ${esc(when(next.n))}, and nobody in your ${esc(placeName(next.circle))} has it covered yet.`}</p>
     <button class="btn" data-act="send" data-id="${esc(next.uid)}" data-chain="${esc(g.chain)}">Pass it on to ${esc(first(next.uid))}</button>`;
   else h += `<p class="mute" style="margin:0">Invite more people to your circle to pass it on.</p>`;
   return h + `<button class="btn ghost" data-act="close">Maybe later, and that's okay</button></div></div>`;
 }
+function vFind() {
+  if (S.friendsOff) return '';
+  const me = S.profiles[S.uid], link = me?.username ? `${location.origin}/#add-${me.username}` : '';
+  const btn = u => { const f = S.friends[u.id];
+    if (f?.status === 'accepted') return `<span class="chip">Friends</span>`;
+    if (f && !f.incoming) return `<span class="chip">Requested</span>`;
+    return `<button class="btn s" data-act="befriend" data-id="${esc(u.id)}" data-name="${esc(u.name)}">${f ? 'Accept' : 'Add'}</button>`; };
+  const asks = Object.values(S.friends).filter(f => f.status === 'pending' && f.incoming), sent = Object.values(S.friends).filter(f => f.status === 'pending' && !f.incoming);
+  return `<div class="stack" style="gap:10px"><h2>Find friends</h2>
+  <form class="row" data-form="find" style="gap:8px"><input name="q" class="search" placeholder="Name or @username" aria-label="Find people by name or username" maxlength="40" autocomplete="off" value="${esc(S.findQ)}" style="flex:1"><button class="btn">Search</button></form>
+  ${S.found ? (S.found.length ? `<div class="list">${S.found.map(u => `<div class="row">${av(u.id)}<div style="flex:1"><b style="display:block;font-weight:600;font-size:15px">${esc(u.name)}</b><span class="mute" style="font-size:12px">${u.username ? '@' + esc(u.username) : ''}</span></div>${btn(u)}</div>`).join('')}</div>` : `<p class="mute" style="margin:0">Nobody found. Try their full name or @username, or send them your link.</p>`) : ''}
+  ${asks.length ? `<div class="list">${asks.map(f => `<div class="row"><div style="flex:1"><b style="display:block;font-weight:600;font-size:15px">${esc(f.name)}</b><span class="mute" style="font-size:12px">wants to be friends</span></div><button class="btn s" data-act="befriend" data-id="${esc(f.uid)}">Accept</button><button class="btn ghost s" data-act="unfriend" data-id="${esc(f.uid)}">Decline</button></div>`).join('')}</div>` : ''}
+  ${sent.length ? `<p class="mute" style="margin:0;font-size:13px">Waiting on: ${sent.map(f => esc(f.name.split(' ')[0])).join(', ')}</p>` : ''}
+  ${link ? `<div class="row" style="border:1.5px dashed #c9c1e6;border-radius:18px;padding:14px 16px"><div style="flex:1"><p style="margin:0;font-weight:600;font-size:14px">You're @${esc(me.username)}</p><p class="mute" style="margin:2px 0 0;font-size:12px">Text your add-me link to anyone. One tap and you're friends.</p></div><button class="btn dark s" data-act="copyadd">Copy link</button></div>`
+    : `<a href="#me" class="mute" style="font-size:13px">Pick a username so friends can find you</a>`}</div>`;
+}
 function vCircle() {
-  const mine = myCircles();
-  if (!S.circle || !mine.includes(S.circle)) S.circle = mine[0] || null;
-  let h = `<div class="stack"><h1>Your circles</h1>`;
-  if (mine.length) {
-    const c = S.circles[S.circle], mem = Object.values(S.members).filter(m => m.circle === S.circle), ps = people(S.circle);
-    const soonN = ps.filter(p => p.n.days <= 31).length;
-    h += `<div class="pills">${mine.map(id => `<button class="pill" aria-pressed="${id === S.circle}" data-act="circle" data-id="${esc(id)}">${esc(S.circles[id].name)}</button>`).join('')}</div>
-    <p class="mute" style="margin:0;font-size:14px">${esc(c.name)} · ${mem.length} ${mem.length === 1 ? 'person' : 'people'} · ${soonN} ${soonN === 1 ? 'birthday' : 'birthdays'} in the next month</p>
-    ${ps.length ? `<div class="list">${ps.map(rowP).join('')}</div>` : `<p class="mute" style="margin:0;font-size:14px">Nobody else is here yet. Invite people below.</p>`}
-    <div class="row" style="border:1.5px dashed #c9c1e6;border-radius:18px;padding:14px 16px"><div style="flex:1"><p style="margin:0;font-weight:600;font-size:14px">Grow the circle</p><p class="mute" style="margin:2px 0 0;font-size:12px">Invite code <b style="letter-spacing:.08em;color:var(--ink)">${esc(c.code)}</b>. Send the invite link by text.</p></div><button class="btn dark s" data-act="copy" data-id="${esc(c.code)}">Invite</button></div>`;
-  } else h += `<p class="mute" style="margin:0;font-size:15px">A circle is a family, friend group or team that looks after each other's birthdays. Start one, or join one with a code.</p>`;
-  h += `${mine.length ? '<details><summary>Start or join another circle</summary>' : '<div>'}<div class="stack" style="gap:14px">
+  const mine = myCircles(), fids = friendIds(), tabs = [...(fids.length ? ['friends'] : []), ...mine];
+  if (!S.circle || !tabs.includes(S.circle)) S.circle = tabs[0] || null;
+  let h = `<div class="stack"><h1>Your people</h1>${vFind()}`;
+  if (tabs.length) {
+    const ps = people(S.circle), soonN = ps.filter(p => p.n.days <= 31).length;
+    h += `<div class="pills">${tabs.map(id => `<button class="pill" aria-pressed="${id === S.circle}" data-act="circle" data-id="${esc(id)}">${id === 'friends' ? `Friends · ${fids.length}` : esc(S.circles[id].name)}</button>`).join('')}</div>`;
+    if (S.circle === 'friends') {
+      h += `<p class="mute" style="margin:0;font-size:14px">${fids.length} ${fids.length === 1 ? 'friend' : 'friends'} · ${soonN} ${soonN === 1 ? 'birthday' : 'birthdays'} in the next month</p>
+      ${ps.length ? `<div class="list">${ps.map(rowP).join('')}</div>` : ''}
+      <details><summary>Remove a friend</summary><div class="list">${fids.map(u => `<div class="row"><span style="flex:1">${esc(nm(u))}</span><button class="btn ghost s" data-act="unfriend" data-id="${esc(u)}">Remove</button></div>`).join('')}</div></details>`;
+    } else {
+      const c = S.circles[S.circle], mem = Object.values(S.members).filter(m => m.circle === S.circle);
+      h += `<p class="mute" style="margin:0;font-size:14px">${esc(c.name)} circle · ${mem.length} ${mem.length === 1 ? 'person' : 'people'} · ${soonN} ${soonN === 1 ? 'birthday' : 'birthdays'} in the next month</p>
+      ${ps.length ? `<div class="list">${ps.map(rowP).join('')}</div>` : `<p class="mute" style="margin:0;font-size:14px">Nobody else is here yet. Invite people below.</p>`}
+      <div class="row" style="border:1.5px dashed #c9c1e6;border-radius:18px;padding:14px 16px"><div style="flex:1"><p style="margin:0;font-weight:600;font-size:14px">Grow the circle</p><p class="mute" style="margin:2px 0 0;font-size:12px">Invite code <b style="letter-spacing:.08em;color:var(--ink)">${esc(c.code)}</b>. Send the invite link by text.</p></div><button class="btn dark s" data-act="copy" data-id="${esc(c.code)}">Invite</button></div>`;
+    }
+  }
+  h += `<h2>Circles</h2><p class="mute" style="margin:0;font-size:14px">A circle is a family, friend group or team that looks after each other's birthdays.</p>
+  ${mine.length ? '<details><summary>Start or join another circle</summary>' : '<div>'}<div class="stack" style="gap:14px">
   <form class="card stack" data-form="join" style="gap:10px"><h2>Join a circle</h2><div><label for="jc">Invite code</label><input id="jc" name="code" required maxlength="8" autocomplete="off" style="text-transform:uppercase"></div><button class="btn">Join</button></form>
   <form class="card stack" data-form="circle" style="gap:10px"><h2>Start a circle</h2><div><label for="cn">Circle name</label><input id="cn" name="name" required maxlength="32" placeholder="Family, Friends, Work…"></div><button class="btn">Start circle</button></form></div>${mine.length ? '</details>' : '</div>'}</div>`;
   return h;
@@ -268,7 +328,7 @@ function vMe() {
   const sent = Object.values(S.gifts).filter(g => g.from === S.uid), got = Object.values(S.gifts).filter(g => g.to === S.uid);
   const reached = new Set(sent.map(g => g.to)).size;
   return `<div class="stack"><button class="btn line s" style="align-self:flex-start;border-color:#c9c1e6;color:var(--ink)" data-act="home">Back</button>
-  <div class="row">${av(S.uid, 64)}<div><h1>${esc(S.profiles[S.uid].name)}</h1><p class="mute" style="margin:0">${esc(S.email)}</p></div></div>
+  <div class="row">${av(S.uid, 64)}<div><h1>${esc(S.profiles[S.uid].name)}</h1><p class="mute" style="margin:0">${S.profiles[S.uid].username ? '@' + esc(S.profiles[S.uid].username) + ' · ' : ''}${esc(S.email)}</p></div></div>
   <div class="two"><div class="card"><h2 style="font-size:30px">${reached}</h2><p class="mute" style="margin:0">${reached === 1 ? 'person' : 'people'} you've remembered</p></div><div class="card"><h2 style="font-size:30px">${got.length}</h2><p class="mute" style="margin:0">${got.length === 1 ? 'gift' : 'gifts'} you've received</p></div></div>
   ${myGiftsLink()}
   <h2>Your details</h2>${profileForm(S.profiles[S.uid], false)}
@@ -387,6 +447,9 @@ document.addEventListener('click', async e => {
   if (a === 'close') { S.open = null; render(); }
   if (a === 'thank') { const g = S.gifts[id]; await act(sb.rpc('thank_gift', {gift: id}), `Thanks sent to ${first(g.from)}.`); }
   if (a === 'copy') { const txt = `Join my circle on Happy Birthday: ${inviteLink(id)}`; try { await navigator.clipboard.writeText(txt); flash('Invite copied. Paste it in a text.'); } catch (_) { flash('Send this link: ' + inviteLink(id)); } }
+  if (a === 'befriend') { const f = S.friends[id]; await befriend(id, t.dataset.name || f?.name); }
+  if (a === 'unfriend') { const f = S.friends[id]; const nmx = f?.name || nm(id); if (f?.status !== 'accepted' || confirm(`Remove ${nmx} as a friend?`)) await act(sb.from('friendships').delete().eq('a', S.uid < id ? S.uid : id).eq('b', S.uid < id ? id : S.uid), f?.status === 'accepted' ? 'Friend removed.' : 'Request removed.'); }
+  if (a === 'copyadd') { const u = S.profiles[S.uid]?.username, l = `${location.origin}/#add-${u}`; try { await navigator.clipboard.writeText(`Add me on Happy Birthday: ${l}`); flash('Link copied. Paste it in a text.'); } catch (_) { flash('Send this link: ' + l); } }
   if (a === 'restart') { S.auth = 'start'; render(); }
   if (a === 'signout') { await sb.auth.signOut(); }
 });
@@ -402,13 +465,25 @@ document.addEventListener('submit', async e => {
     }
     if (kind === 'profile') {
       const name = f.elements.name.value.trim(); if (!name) return;
-      await act(sb.from('profiles').upsert({id: S.uid, name, birthday: `${f.m.value}-${f.d.value}`}), 'Saved.');
+      const row = {id: S.uid, name, birthday: `${f.m.value}-${f.d.value}`};
+      if (S.friendsOff) { await act(sb.from('profiles').upsert(row), 'Saved.'); return; }
+      const typed = (f.elements.username?.value || '').trim().replace(/^@/, '').toLowerCase();
+      if (typed && !/^[a-z0-9_.]{3,20}$/.test(typed)) { flash('Usernames are 3 to 20 letters, numbers, _ or .'); return; }
+      for (let i = 0; i < 4; i++) {
+        row.username = typed || (slug(name) + (i ? Math.floor(100 + Math.random() * 900) : ''));
+        const r = await sb.from('profiles').upsert(row);
+        if (!r.error) { flash('Saved.'); await load(); return; }
+        if (r.error.code !== '23505' && r.error.code !== '23514') { console.error(r.error); flash('That did not save. Please try again.'); return; }
+        if (typed) { flash(`@${typed} is taken. Try another.`); return; }
+      }
+      flash('That did not save. Please try again.');
     }
     if (kind === 'circle') {
       const name = f.elements.name.value.trim();
       const r = await act(sb.rpc('create_circle', {circle_name: name}));
       if (r) { S.circle = r.data; flash(`${name} is ready. Tap Invite to bring people in.`); }
     }
+    if (kind === 'find') { S.findQ = f.q.value.trim(); await findPeople(); }
     if (kind === 'join') await joinCode(f.code.value.trim().toUpperCase());
     if (kind === 'search') { S.zip = f.zip.value.trim(); S.q = f.q.value.trim(); store('hb-zip', S.zip); await searchPlaces(); }
     if (kind === 'chip') {
@@ -445,7 +520,8 @@ document.addEventListener('submit', async e => {
 });
 function route() {
   const h = location.hash.slice(1);
-  if (h.startsWith('join-')) { S.pendingJoin = h.slice(5).toUpperCase(); store('hb-join', S.pendingJoin); if (S.loaded && S.profiles[S.uid]) joinCode(S.pendingJoin); }
+  if (h.startsWith('add-')) { S.pendingAdd = h.slice(4).toLowerCase(); store('hb-add', S.pendingAdd); S.tab = 'circle'; if (S.loaded && S.profiles[S.uid] && !S.friendsOff) addByLink(S.pendingAdd); }
+  else if (h.startsWith('join-')) { S.pendingJoin = h.slice(5).toUpperCase(); store('hb-join', S.pendingJoin); if (S.loaded && S.profiles[S.uid]) joinCode(S.pendingJoin); }
   else if (TABS.includes(h)) { S.tab = h; S.open = null; }
   render(); scrollTo(0, 0);
 }

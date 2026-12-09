@@ -369,6 +369,7 @@ function vSheet() {
     <div><label for="gt">To</label><select id="gt" name="to" required><option value="">Choose someone</option>${ps.map(p => `<option value="${esc(p.uid)}"${p.uid === c.to ? ' selected' : ''}>${esc(nm(p.uid))} · ${esc(when(p.n))}</option>`).join('')}</select></div>
     ${kind === 'local' ? localPick(c) : `<div><label>Gift</label><div class="gifts">${GIFTS.map(g => `<button type="button" class="gift" style="background:${g[3]}" aria-pressed="${g[0] === kind}" data-act="kind" data-kind="${g[0]}">${g[1]}<small>${g[2] || 'you choose'}</small></button>`).join('')}</div></div>`}
     ${kind === 'custom' ? `<div><label for="gl">What is it?</label><input id="gl" name="label" required maxlength="60" placeholder="Concert tickets, a new mug…" value="${esc(c.label || '')}"></div>` : ''}
+    ${kind !== 'local' && !c.chain ? `<button type="button" class="card row" data-act="toplaces" style="border:0;cursor:pointer;text-align:left;font:inherit;background:#e6f7ee;color:#0e5a34"><span style="flex:1"><b style="display:block;font-weight:600">Or send money for a place</b><span style="font-size:13px">A restaurant, store or Amazon. We'll show spots near them.</span></span><span aria-hidden="true" style="font-size:20px">›</span></button>` : ''}
     <div><label for="gn">Note</label><textarea id="gn" name="note" maxlength="280" placeholder="Thinking of you!">${esc(c.note || '')}</textarea></div>
     <p class="mute" style="margin:0">Early version: no money changes hands yet. This is a promise you make good on.</p>
     ${c.group ? `<p class="mute" style="margin:0">Your circle sees it on their Home screen and can chip in. ${esc(c.to ? first(c.to) : 'They')} won't see it until you send it.</p>` : ''}
@@ -447,6 +448,7 @@ document.addEventListener('click', async e => {
   if (a === 'cancelpot') { const p = S.pots[id]; if (p && confirm(`Cancel the group gift for ${first(p.to)}? Everyone's parts are removed.`)) await act(sb.from('pots').delete().eq('id', id), 'Group gift canceled.'); }
   if (a === 'stype') { S.stype = id; S.q = ''; if (S.zip) searchPlaces(); else { S.searchErr = 'Add a zip code to browse spots nearby.'; render(); } }
   if (a === 'shopfor') { go('shop'); pickFor(id); }
+  if (a === 'toplaces') { keep(); const to = S.compose.to; S.compose = null; go('shop'); pickFor(to || S.shopFor || ''); scrollTo(0, 0); }
   if (a === 'for') pickFor(S.shopFor === id ? '' : id);
   if (a === 'circle') { S.circle = id; render(); }
   if (a === 'home') go('home');

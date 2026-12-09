@@ -29,7 +29,8 @@ export default async function handler(req, res) {
   const zip = String(req.query.zip || '').trim();
   const type = TYPES[req.query.type] ? req.query.type : 'any';
   const words = String(req.query.q || '').trim().slice(0, 60);
-  if (!/^[A-Za-z0-9 -]{3,10}$/.test(zip)) return res.status(400).json({ error: 'Enter a valid zip code.' });
+  if (zip && !/^[A-Za-z0-9 -]{3,10}$/.test(zip)) return res.status(400).json({ error: 'Enter a valid zip code.' });
+  if (!zip && !words) return res.status(400).json({ error: 'Type a business name, or a zip code to see what is nearby.' });
 
   try {
     if (!(await signedInUser(req))) return res.status(401).json({ error: 'Sign in to search.' });
@@ -37,7 +38,7 @@ export default async function handler(req, res) {
     return res.status(502).json({ error: 'Could not check your sign-in. Try again.' });
   }
 
-  const textQuery = `${words || TYPES[type]} in ${zip}`;
+  const textQuery = zip ? `${words || TYPES[type]} in ${zip}` : words;
   try {
     const r = await fetch('https://places.googleapis.com/v1/places:searchText', {
       method: 'POST',

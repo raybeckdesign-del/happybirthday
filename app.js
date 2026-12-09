@@ -253,11 +253,11 @@ function vShop() {
   let res = '';
   if (S.searching) res = `<p class="mute" style="margin:0">Searching…</p>`;
   else if (S.searchErr) res = `<p class="mute" style="margin:0;color:#9b1c1c">${esc(S.searchErr)}</p>`;
-  else if (S.places) res = S.places.length ? `<div class="list">${S.places.map((p, i) => `<div class="row"><div style="flex:1"><b style="display:block;font-weight:600;font-size:15px">${esc(p.name)}</b><span class="mute" style="font-size:12px">${p.type ? esc(p.type) + ' · ' : ''}${p.rating ? esc(p.rating.toFixed(1)) + '★ · ' : ''}${esc(p.address)}</span></div><button class="btn s" data-act="local" data-id="${i}">Send money</button></div>`).join('')}</div><p class="mute" style="margin:0;font-size:12px">Results from Google</p>` : `<p class="mute" style="margin:0">No businesses found. Check the name or try another zip code.</p>`;
+  else if (S.places) res = S.places.length ? `<div class="list">${S.places.map((p, i) => `<div class="row"><div style="flex:1"><b style="display:block;font-weight:600;font-size:15px">${esc(p.name)}</b><span class="mute" style="font-size:12px">${p.type ? esc(p.type) + ' · ' : ''}${p.rating ? esc(p.rating.toFixed(1)) + '★ · ' : ''}${esc(p.address)}</span></div><button class="btn s" data-act="local" data-id="${i}">Send money</button></div>`).join('')}</div><p class="mute" style="margin:0;font-size:12px">Results from Google</p>` : `<p class="mute" style="margin:0">No businesses found. Check the spelling, or add a zip code.</p>`;
   return `<div class="stack"><h1>Gift shop</h1>
   ${ps.length ? `<div class="pills">${ps.slice(0, 6).map(p => `<button class="pill" aria-pressed="${p.uid === who}" data-act="for" data-id="${esc(p.uid)}">For ${esc(first(p.uid))}</button>`).join('')}</div>` : ''}
-  <div class="stack" style="gap:10px"><h2>Local spots</h2><p class="mute" style="margin:0">Search a business by name, or pick a type, then send money to spend there.</p>
-  <form class="stack" data-form="search" style="gap:8px"><input name="q" class="search" placeholder="Business name (optional)" aria-label="Business name" maxlength="60" autocomplete="off" value="${esc(S.q)}"><div class="row" style="gap:8px"><input name="zip" class="search" placeholder="Zip code" aria-label="Zip code" inputmode="numeric" autocomplete="postal-code" maxlength="10" required value="${esc(S.zip)}" style="flex:1"><button class="btn">Search</button></div></form>
+  <div class="stack" style="gap:10px"><h2>Any business</h2><p class="mute" style="margin:0">Search any business by name. Add a zip code to find spots near them, or pick a type to browse.</p>
+  <form class="stack" data-form="search" style="gap:8px"><div class="row" style="gap:8px"><input name="q" class="search" placeholder="Any business: Walmart, Joe's Pizza…" aria-label="Business name" maxlength="60" autocomplete="off" value="${esc(S.q)}" style="flex:1"><button class="btn">Search</button></div><input name="zip" class="search" placeholder="Zip code (optional)" aria-label="Zip code, optional" inputmode="numeric" autocomplete="postal-code" maxlength="10" value="${esc(S.zip)}"></form>
   <div class="pills">${SPOT_TYPES.map(([k, l]) => `<button class="pill" aria-pressed="${!S.q && S.stype === k}" data-act="stype" data-id="${k}">${l}</button>`).join('')}</div>${res}</div>
   <h2>Featured brands</h2>
   <div class="brands">${BRANDS.map((b, i) => `<div class="brand" style="background:${b[2]}"><h2>${esc(b[0])}</h2><p>${esc(b[1])}</p><button class="btn dark s" style="align-self:flex-start" data-act="brand" data-id="${i}">${who ? 'Send to ' + esc(first(who)) : 'Send a gift'}</button></div>`).join('')}</div>
@@ -335,14 +335,23 @@ async function claim(uid) {
   await act(sb.from('claims').insert({target: uid, year: n.year, by_user: S.uid}), `You've got ${first(uid)}. Your circle can see it's covered.`);
 }
 async function searchPlaces() {
-  if (!/^[A-Za-z0-9 -]{3,10}$/.test(S.zip)) { S.searchErr = 'Enter a valid zip code.'; render(); return; }
+  if (!S.q && !S.zip) { S.searchErr = 'Type a business name, or a zip code to see what is nearby.'; render(); return; }
+  if (S.zip && !/^[A-Za-z0-9 -]{3,10}$/.test(S.zip)) { S.searchErr = 'Enter a valid zip code.'; render(); return; }
   S.searching = true; S.searchErr = ''; render();
   try {
     const {data: {session}} = await sb.auth.getSession();
     const r = await fetch(`/api/places?zip=${encodeURIComponent(S.zip)}&type=${encodeURIComponent(S.stype)}&q=${encodeURIComponent(S.q)}`, {headers: {Authorization: 'Bearer ' + (session?.access_token || '')}});
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { S.searchErr = j.error || 'Search failed. Try again.'; S.places = null; }
-    else S.places = j.places || [];
+    else {
+      S.places = j.places || [];
+      // Searching a company by name: also offer "anywhere" money, in any of their stores or online.
+      if (S.q) {
+        const ql = S.q.toLowerCase(), hit = S.places.find(p => p.name.toLowerCase().startsWith(ql));
+        const brand = hit ? hit.name.slice(0, S.q.length) : S.q.replace(/(^|\s)\S/g, c => c.toUpperCase());
+        S.places.unshift({place_id: null, name: brand, address: 'Anywhere: any of their locations, or online', type: '', anywhere: true});
+      }
+    }
   } catch (_) { S.searchErr = 'Search failed. Check your connection.'; S.places = null; }
   S.searching = false; render();
 }
@@ -367,7 +376,7 @@ document.addEventListener('click', async e => {
   if (a === 'unchip') { if (await act(sb.from('chips').delete().eq('pot', id).eq('user_id', S.uid), 'Your part was taken back.')) { S.compose = null; render(); } }
   if (a === 'sendpot') { const p = S.pots[id], n = chipsOf(id).length, total = potTotal(id); if (p && await act(sb.rpc('send_pot', {p: id}))) flash(`Sent! ${first(p.to)} gets $${total} to spend at ${p.spot?.name || 'a local spot'}, from ${n} ${n === 1 ? 'person' : 'people'}.`); }
   if (a === 'cancelpot') { const p = S.pots[id]; if (p && confirm(`Cancel the group gift for ${first(p.to)}? Everyone's parts are removed.`)) await act(sb.from('pots').delete().eq('id', id), 'Group gift canceled.'); }
-  if (a === 'stype') { S.stype = id; S.q = ''; if (S.zip) searchPlaces(); else render(); }
+  if (a === 'stype') { S.stype = id; S.q = ''; if (S.zip) searchPlaces(); else { S.searchErr = 'Add a zip code to browse spots nearby.'; render(); } }
   if (a === 'shopfor') { S.shopFor = id; go('shop'); }
   if (a === 'for') { S.shopFor = S.shopFor === id ? '' : id; render(); }
   if (a === 'circle') { S.circle = id; render(); }

@@ -19,10 +19,11 @@ const TABS = ['home', 'circle', 'chains', 'shop', 'me', 'wallet'];
 const GOALS = [30, 50, 60, 100, 150];
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (_) { return null; } };
 
-const S = {uid: null, email: '', profiles: {}, circles: {}, members: {}, claims: {}, gifts: {}, pots: {}, chips: {}, potsOff: true, friends: {}, friendsOff: true, findQ: '', found: null, pendingAdd: store('hb-add'), loaded: false, tab: 'home', open: null,
+const S = {uid: null, email: '', profiles: {}, circles: {}, members: {}, claims: {}, gifts: {}, pots: {}, chips: {}, potsOff: true, friends: {}, friendsOff: true, findQ: '', found: null, pendingAdd: store('hb-add'), areaOn: false, loaded: false, tab: 'home', open: null,
   pendingJoin: store('hb-join'), failed: '', circle: null, shopFor: '', compose: null, auth: 'start',
   zip: store('hb-zip') || '', stype: 'any', q: '', places: null, searching: false, searchErr: ''};
 let sb = null, potCh = null;
+const AREA = /^[A-Za-z0-9][A-Za-z0-9 ,.'-]{2,39}$/;
 const slug = n => (n.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '').slice(0, 14) || 'friend');
 
 /* ---------- helpers ---------- */
@@ -100,6 +101,7 @@ async function load() {
     S.pots = Object.fromEntries(pt.data.map(r => [r.id, {id: r.id, to: r.to_user, by: r.created_by, spot: r.spot, goal: r.goal, note: r.note, gift: r.gift, at: Date.parse(r.created_at)}]));
     S.chips = Object.fromEntries(ch.data.map(r => [r.pot + '_' + r.user_id, {pot: r.pot, uid: r.user_id, amount: r.amount, note: r.note, at: Date.parse(r.created_at)}]));
   }
+  S.areaOn = !(await sb.from('profiles').select('area').limit(1)).error;
   const fr = await sb.rpc('my_friends');
   S.friendsOff = !!fr.error;
   if (!S.friendsOff) S.friends = Object.fromEntries((fr.data || []).map(r => [r.other, {uid: r.other, name: r.name, username: r.username, status: r.status, incoming: r.incoming}]));
@@ -168,6 +170,7 @@ function profileForm(p, intro) {
   return `<form class="stack" data-form="profile">
     <div><label for="pn">Your name</label><input id="pn" name="name" required maxlength="40" autocomplete="name" value="${esc(p.name || '')}"></div>
     ${S.friendsOff ? '' : `<div><label for="pu">Username</label><input id="pu" name="username" maxlength="20" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="${intro ? 'Leave blank and we pick one' : 'yourname'}" value="${esc(p.username || '')}"><p class="mute" style="margin:6px 0 0">Friends find you by @username. Letters, numbers, _ and . only.</p></div>`}
+    ${S.areaOn ? `<div><label for="pa">Your city or zip code</label><input id="pa" name="area" required maxlength="40" autocomplete="postal-code" placeholder="Atlanta, GA or 30301" value="${esc(p.area || '')}"><p class="mute" style="margin:6px 0 0">So friends can find gift spots near you.</p></div>` : ''}
     <div><label>Your birthday</label><div class="two">
       <select name="m" aria-label="Birthday month" required><option value="">Month</option>${MON.map((x, i) => { const v = String(i + 1).padStart(2, '0'); return `<option value="${v}"${m === v ? ' selected' : ''}>${x}</option>`; }).join('')}</select>
       <select name="d" aria-label="Birthday day" required><option value="">Day</option>${Array.from({length: 31}, (_, i) => { const v = String(i + 1).padStart(2, '0'); return `<option value="${v}"${d === v ? ' selected' : ''}>${i + 1}</option>`; }).join('')}</select>
@@ -197,6 +200,7 @@ function vHome() {
     <div class="two"><button class="btn w" data-act="claim" data-id="${esc(nudge.uid)}">I've got this one</button><button class="btn o" data-act="shopfor" data-id="${esc(nudge.uid)}">Send something</button></div></div>`;
   const pots = S.potsOff ? [] : openPots();
   if (pots.length) h += `<div class="stack" style="gap:10px"><h2>Group gifts</h2><p class="mute" style="margin:0">Chip in together. They won't see it until it's sent.</p>${pots.map(vPot).join('')}</div>`;
+  if (S.areaOn && !S.profiles[S.uid]?.area) h += `<a href="#me" class="card row" style="text-decoration:none;color:inherit;background:#fff1d1"><span style="flex:1"><b style="display:block;font-weight:600">Add your city or zip code</b><span style="font-size:13px">So friends can find gift spots near you.</span></span><span aria-hidden="true" style="font-size:20px">›</span></a>`;
   h += myGiftsLink();
   h += `<div class="stack" style="gap:10px"><h2>Thinking of you</h2><p class="mute" style="margin:0">No birthday needed. Small gifts count.</p>
     <div class="gifts">${GIFTS.slice(0, 3).map(g => `<button class="gift" style="background:${g[3]}" data-act="send" data-kind="${g[0]}">${g[1]}<small>${g[2]}</small></button>`).join('')}</div></div>`;
@@ -315,8 +319,9 @@ function vShop() {
   else if (S.places) res = S.places.length ? `<div class="list">${S.places.map((p, i) => `<div class="row"><div style="flex:1"><b style="display:block;font-weight:600;font-size:15px">${esc(p.name)}</b><span class="mute" style="font-size:12px">${p.type ? esc(p.type) + ' · ' : ''}${p.rating ? esc(p.rating.toFixed(1)) + '★ · ' : ''}${esc(p.address)}</span></div><button class="btn s" data-act="local" data-id="${i}">Send money</button></div>`).join('')}</div><p class="mute" style="margin:0;font-size:12px">Results from Google</p>` : `<p class="mute" style="margin:0">No businesses found. Check the spelling, or add a zip code.</p>`;
   return `<div class="stack"><h1>Gift shop</h1>
   ${ps.length ? `<div class="pills">${ps.slice(0, 6).map(p => `<button class="pill" aria-pressed="${p.uid === who}" data-act="for" data-id="${esc(p.uid)}">For ${esc(first(p.uid))}</button>`).join('')}</div>` : ''}
-  <div class="stack" style="gap:10px"><h2>Any business</h2><p class="mute" style="margin:0">Search any business by name. Add a zip code to find spots near them, or pick a type to browse.</p>
-  <form class="stack" data-form="search" style="gap:8px"><div class="row" style="gap:8px"><input name="q" class="search" placeholder="Any business: Walmart, Joe's Pizza…" aria-label="Business name" maxlength="60" autocomplete="off" value="${esc(S.q)}" style="flex:1"><button class="btn">Search</button></div><div class="row" style="gap:8px"><input name="zip" class="search" placeholder="Zip code (optional)" aria-label="Zip code, optional" inputmode="numeric" autocomplete="postal-code" maxlength="10" value="${esc(S.zip)}" style="flex:1"><button class="btn">Search</button></div></form>
+  <div class="stack" style="gap:10px"><h2>Any business</h2><p class="mute" style="margin:0">Search any business by name. Add a zip code or city to find spots near them, or pick a type to browse.</p>
+  ${who ? (S.profiles[who].area ? `<p style="margin:0;font-size:14px;font-weight:600;color:var(--vio)">Spots near ${esc(first(who))} · ${esc(S.profiles[who].area)}</p>` : S.areaOn ? `<p class="mute" style="margin:0;font-size:13px">${esc(first(who))} hasn't added their city yet. Search by name, or type a zip code.</p>` : '') : ''}
+  <form class="stack" data-form="search" style="gap:8px"><div class="row" style="gap:8px"><input name="q" class="search" placeholder="Any business: Walmart, Joe's Pizza…" aria-label="Business name" maxlength="60" autocomplete="off" value="${esc(S.q)}" style="flex:1"><button class="btn">Search</button></div><div class="row" style="gap:8px"><input name="zip" class="search" placeholder="Zip code or city (optional)" aria-label="Zip code or city, optional" autocomplete="postal-code" maxlength="40" value="${esc(S.zip)}" style="flex:1"><button class="btn">Search</button></div></form>
   <div class="pills">${SPOT_TYPES.map(([k, l]) => `<button class="pill" aria-pressed="${!S.q && S.stype === k}" data-act="stype" data-id="${k}">${l}</button>`).join('')}</div>${res}</div>
   <h2>Featured brands</h2>
   <div class="brands">${BRANDS.map((b, i) => `<div class="brand" style="background:${b[2]}"><h2>${esc(b[0])}</h2><p>${esc(b[1])}</p><button class="btn dark s" style="align-self:flex-start" data-act="brand" data-id="${i}">${who ? 'Send to ' + esc(first(who)) : 'Send a gift'}</button></div>`).join('')}</div>
@@ -395,7 +400,7 @@ async function claim(uid) {
 }
 async function searchPlaces() {
   if (!S.q && !S.zip) { S.searchErr = 'Type a business name, or a zip code to see what is nearby.'; render(); return; }
-  if (S.zip && !/^[A-Za-z0-9 -]{3,10}$/.test(S.zip)) { S.searchErr = 'Enter a valid zip code.'; render(); return; }
+  if (S.zip && !AREA.test(S.zip)) { S.searchErr = 'Enter a zip code or city.'; render(); return; }
   S.searching = true; S.searchErr = ''; render();
   try {
     const {data: {session}} = await sb.auth.getSession();
@@ -418,6 +423,11 @@ function keep() {
   const f = $('.sheet form'), c = S.compose; if (!f || !c) return;
   for (const k of ['to', 'note', 'label', 'amount', 'goal']) if (f.elements[k]) c[k] = f.elements[k].value;
 }
+function pickFor(uid) {
+  S.shopFor = uid;
+  const area = uid && S.profiles[uid]?.area;
+  if (area) { S.zip = area; S.q = ''; S.stype = 'any'; searchPlaces(); } else render();
+}
 const go = tab => { S.open = null; if (location.hash === '#' + tab) { S.tab = tab; render(); } else location.hash = tab; };
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-act]'); if (!t) return;
@@ -436,8 +446,8 @@ document.addEventListener('click', async e => {
   if (a === 'sendpot') { const p = S.pots[id], n = chipsOf(id).length, total = potTotal(id); if (p && await act(sb.rpc('send_pot', {p: id}))) flash(`Sent! ${first(p.to)} gets $${total} to spend at ${p.spot?.name || 'a local spot'}, from ${n} ${n === 1 ? 'person' : 'people'}.`); }
   if (a === 'cancelpot') { const p = S.pots[id]; if (p && confirm(`Cancel the group gift for ${first(p.to)}? Everyone's parts are removed.`)) await act(sb.from('pots').delete().eq('id', id), 'Group gift canceled.'); }
   if (a === 'stype') { S.stype = id; S.q = ''; if (S.zip) searchPlaces(); else { S.searchErr = 'Add a zip code to browse spots nearby.'; render(); } }
-  if (a === 'shopfor') { S.shopFor = id; go('shop'); }
-  if (a === 'for') { S.shopFor = S.shopFor === id ? '' : id; render(); }
+  if (a === 'shopfor') { go('shop'); pickFor(id); }
+  if (a === 'for') pickFor(S.shopFor === id ? '' : id);
   if (a === 'circle') { S.circle = id; render(); }
   if (a === 'home') go('home');
   if (a === 'kind') { keep(); S.compose.kind = t.dataset.kind; render(); }
@@ -472,6 +482,7 @@ document.addEventListener('submit', async e => {
     if (kind === 'profile') {
       const name = f.elements.name.value.trim(); if (!name) return;
       const row = {id: S.uid, name, birthday: `${f.m.value}-${f.d.value}`};
+      if (S.areaOn) { const area = f.elements.area.value.trim(); if (!AREA.test(area)) { flash('Enter your city or zip code, like Atlanta, GA or 30301.'); return; } row.area = area; }
       if (S.friendsOff) { await act(sb.from('profiles').upsert(row), 'Saved.'); return; }
       const typed = (f.elements.username?.value || '').trim().replace(/^@/, '').toLowerCase();
       if (typed && !/^[a-z0-9_.]{3,20}$/.test(typed)) { flash('Usernames are 3 to 20 letters, numbers, _ or .'); return; }

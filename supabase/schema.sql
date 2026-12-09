@@ -338,3 +338,8 @@ end $$;
 -- Deleting circles (also in supabase/circle-delete.sql) ----------------------
 drop policy if exists "delete my circle" on public.circles;
 create policy "delete my circle" on public.circles for delete using (created_by = auth.uid());
+
+-- Home area (also in supabase/area.sql) -------------------------------------
+alter table public.profiles add column if not exists area text;
+alter table public.profiles drop constraint if exists profiles_area_check;
+alter table public.profiles add constraint profiles_area_check check (area is null or char_length(area) between 3 and 40);

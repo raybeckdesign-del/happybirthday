@@ -26,10 +26,10 @@ export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Use GET' });
   if (!process.env.GOOGLE_PLACES_API_KEY) return res.status(500).json({ error: 'Business search is not set up yet (missing GOOGLE_PLACES_API_KEY).' });
 
-  const zip = String(req.query.zip || '').trim();
+  const zip = String(req.query.zip || '').trim().slice(0, 40);
   const type = TYPES[req.query.type] ? req.query.type : 'any';
   const words = String(req.query.q || '').trim().slice(0, 60);
-  if (zip && !/^[A-Za-z0-9 -]{3,10}$/.test(zip)) return res.status(400).json({ error: 'Enter a valid zip code.' });
+  if (zip && !/^[A-Za-z0-9][A-Za-z0-9 ,.'-]{2,39}$/.test(zip)) return res.status(400).json({ error: 'Enter a zip code or city.' });
   if (!zip && !words) return res.status(400).json({ error: 'Type a business name, or a zip code to see what is nearby.' });
 
   try {

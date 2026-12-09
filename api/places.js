@@ -1,0 +1,71 @@
+// Finds local businesses by zip code with Google Places (New) Text Search.
+// The Google key stays here on the server (GOOGLE_PLACES_API_KEY in Vercel settings);
+// only signed-in app users can search, so strangers can't spend your Google credit.
+
+const TYPES = {
+  any: 'local businesses',
+  coffee: 'coffee shops',
+  food: 'restaurants',
+  drinks: 'bars',
+  bakery: 'bakeries',
+  flowers: 'florists',
+  shop: 'gift shops',
+};
+
+async function signedInUser(req) {
+  const auth = req.headers.authorization || '';
+  if (!auth.startsWith('Bearer ')) return null;
+  const r = await fetch(`${process.env.SUPABASE_URL}/auth/v1/user`, {
+    headers: { apikey: process.env.SUPABASE_ANON_KEY, Authorization: auth },
+  });
+  return r.ok ? r.json() : null;
+}
+
+export default async function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method !== 'GET') return res.status(405).json({ error: 'Use GET' });
+  if (!process.env.GOOGLE_PLACES_API_KEY) return res.status(500).json({ error: 'Business search is not set up yet (missing GOOGLE_PLACES_API_KEY).' });
+
+  const zip = String(req.query.zip || '').trim();
+  const type = TYPES[req.query.type] ? req.query.type : 'any';
+  const words = String(req.query.q || '').trim().slice(0, 60);
+  if (!/^[A-Za-z0-9 -]{3,10}$/.test(zip)) return res.status(400).json({ error: 'Enter a valid zip code.' });
+
+  try {
+    if (!(await signedInUser(req))) return res.status(401).json({ error: 'Sign in to search.' });
+  } catch {
+    return res.status(502).json({ error: 'Could not check your sign-in. Try again.' });
+  }
+
+  const textQuery = `${words || TYPES[type]} in ${zip}`;
+  try {
+    const r = await fetch('https://places.googleapis.com/v1/places:searchText', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Goog-Api-Key': process.env.GOOGLE_PLACES_API_KEY,
+        'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.rating,places.userRatingCount,places.primaryTypeDisplayName,places.businessStatus',
+      },
+      body: JSON.stringify({ textQuery, pageSize: 20, languageCode: 'en' }),
+    });
+    const data = await r.json();
+    if (!r.ok) {
+      console.error('Places error', r.status, JSON.stringify(data).slice(0, 500));
+      return res.status(502).json({ error: 'Business search failed. Check the Google key and that Places API (New) is enabled.' });
+    }
+    const places = (data.places || [])
+      .filter((p) => !p.businessStatus || p.businessStatus === 'OPERATIONAL')
+      .map((p) => ({
+        place_id: p.id,
+        name: p.displayName?.text || 'Unnamed business',
+        address: p.formattedAddress || '',
+        rating: p.rating || null,
+        reviews: p.userRatingCount || 0,
+        type: p.primaryTypeDisplayName?.text || '',
+      }));
+    res.status(200).json({ places });
+  } catch (e) {
+    console.error('Places request failed', e);
+    res.status(502).json({ error: 'Business search failed. Try again.' });
+  }
+}

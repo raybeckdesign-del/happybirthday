@@ -1,0 +1,53 @@
+# Happy Birthday
+
+A circle where everyone is remembered. People form circles with family, friends or coworkers, see whose birthday is coming up, claim it ("I've got this one"), send a small gift with a note, and pass a gift they receive on to the next person, building friend chains.
+
+Local businesses are found by zip code through Google Places. The sender chooses a business and an amount ("$20 to spend at Blue Door Cafe"). Businesses never have to sign up. In this early version gifts are promises with a note: no money moves yet.
+
+## How it's built
+
+| Part | What it is |
+| --- | --- |
+| `index.html`, `app.js`, `logo.png` | The app: one page that works on any phone browser |
+| `vendor/supabase.js` | Supabase's browser library (supabase-js 2.119.2, MIT license), stored here so the app doesn't depend on a CDN |
+| `api/config.js` | Gives the page the two public Supabase values |
+| `api/places.js` | Searches Google Places by zip code; the Google key stays on the server and only signed-in users can search |
+| `supabase/schema.sql` | Database tables and the rules that keep each circle private |
+
+Hosting: Vercel (the page and the two `api/` functions). Database and sign-in: Supabase.
+
+## Setup (one time)
+
+### 1. Supabase: create the database
+1. In your Supabase project, open **SQL Editor** → **New query**.
+2. Paste the whole of `supabase/schema.sql` and click **Run**. It should say "Success. No rows returned."
+
+### 2. Vercel: put the app online
+1. In Vercel, click **Add New…** → **Project** and import the `happybirthday` repository from GitHub.
+2. Before deploying, open **Environment Variables** and add these three:
+
+| Name | Where to find the value |
+| --- | --- |
+| `SUPABASE_URL` | Supabase → Project Settings → Data API (or API) → Project URL |
+| `SUPABASE_ANON_KEY` | Supabase → Project Settings → API Keys → the **anon / public** key (or "publishable" key) |
+| `GOOGLE_PLACES_API_KEY` | The Google Cloud key you created for Places API (New) |
+
+   Never use Supabase's **service_role / secret** key here.
+3. Click **Deploy**. Vercel gives you a web address like `happybirthday-xxxx.vercel.app`.
+
+### 3. Supabase: allow sign-in links to your address
+1. Supabase → **Authentication** → **URL Configuration**.
+2. Set **Site URL** to your Vercel address (for example `https://happybirthday-xxxx.vercel.app`).
+3. Under **Redirect URLs**, add the same address followed by `/**`.
+
+Open the Vercel address on your phone, sign in with your email, and start a circle.
+
+## Good to know
+- Supabase's built-in email sender only sends a few sign-in emails per hour. That's fine for testing with friends; before a wider launch, connect your own email service under Authentication → Emails → SMTP settings.
+- Google charges per business search after a free monthly amount. Set a budget alert in Google Cloud Billing.
+- Results from Google are shown live and not stored, except the business name, address and Google place ID saved with a gift.
+
+## Next steps
+- Real money: Stripe for payments and prepaid virtual cards (Stripe Issuing) for "money to spend there".
+- Phone apps for iPhone and Android.
+- Group gifts and chain sponsorships.

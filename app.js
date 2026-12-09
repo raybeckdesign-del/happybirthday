@@ -182,7 +182,6 @@ function header() {
   const t = new Date();
   return `<div class="row" style="justify-content:space-between"><div class="row" style="gap:10px">${logo()}<div><p class="mute" style="margin:0">${DAY[t.getDay()]}, ${MON[t.getMonth()]} ${t.getDate()}</p><h1 style="margin-top:2px">Happy Birthday</h1></div></div><a href="#me" aria-label="Your profile" style="text-decoration:none">${av(S.uid, 44)}</a></div>`;
 }
-const sponsor = () => `<div class="card" style="display:flex;flex-direction:column;gap:4px"><p class="tag" style="color:var(--mute);font-size:11px">Chain sponsor · coming soon</p><h2>Brands will add a bonus to every pass-it-on</h2><p class="mute" style="margin:0">Keep a chain going and your gift will go further.</p></div>`;
 function vHome() {
   const ps = people(), circles = myCircles();
   const fresh = Object.values(S.gifts).filter(g => g.to === S.uid && !g.thanked).sort(byTime);
@@ -192,7 +191,7 @@ function vHome() {
     <span style="flex:1"><b style="display:block;font-weight:600">${esc(names(givers(fresh[0])))} thought of you</b><span style="font-size:13px">${fresh.length > 1 ? `${fresh.length} gifts are waiting.` : 'A gift is waiting.'} Tap to open.</span></span></button>`;
   const asks = Object.values(S.friends).filter(f => f.status === 'pending' && f.incoming);
   if (asks.length) h += `<div class="card stack" style="gap:10px;background:#e4deff"><h2>Friend ${asks.length === 1 ? 'request' : 'requests'}</h2>${asks.map(f => `<div class="row" style="gap:8px"><div style="flex:1"><b style="display:block;font-weight:600">${esc(f.name)}</b><span class="mute" style="font-size:12px">${f.username ? '@' + esc(f.username) + ' · ' : ''}wants to be friends</span></div><button class="btn s" data-act="befriend" data-id="${esc(f.uid)}">Accept</button><button class="btn ghost s" data-act="unfriend" data-id="${esc(f.uid)}">Decline</button></div>`).join('')}</div>`;
-  if (!circles.length && !friendIds().length) return h + `<div class="hero"><p class="tag" style="color:#e4deff">Start here</p><h2 style="font-size:22px">Your circle is empty</h2><p class="sub">Find friends by name, start a circle for your family or team, or join one with a code someone sent you.</p><a class="btn w" href="#circle" style="display:grid;place-items:center;text-decoration:none">Find friends or start a circle</a></div>${sponsor()}</div>`;
+  if (!circles.length && !friendIds().length) return h + `<div class="hero"><p class="tag" style="color:#e4deff">Start here</p><h2 style="font-size:22px">Your circle is empty</h2><p class="sub">Find friends by name, start a circle for your family or team, or join one with a code someone sent you.</p><a class="btn w" href="#circle" style="display:grid;place-items:center;text-decoration:none">Find friends or start a circle</a></div></div>`;
   if (nudge) h += `<div class="hero"><p class="tag" style="color:#e4deff">Nobody has this covered yet</p>
     <div class="row">${av(nudge.uid, 52)}<div><h2 style="font-size:22px">${esc(first(nudge.uid))}'s birthday</h2><p class="sub">${esc(when(nudge.n))} · ${nudge.circle === 'friends' ? 'Your friend' : esc(placeName(nudge.circle))} · Be the first to remember</p></div></div>
     <div class="two"><button class="btn w" data-act="claim" data-id="${esc(nudge.uid)}">I've got this one</button><button class="btn o" data-act="shopfor" data-id="${esc(nudge.uid)}">Send something</button></div></div>`;
@@ -201,7 +200,6 @@ function vHome() {
   h += myGiftsLink();
   h += `<div class="stack" style="gap:10px"><h2>Thinking of you</h2><p class="mute" style="margin:0">No birthday needed. Small gifts count.</p>
     <div class="gifts">${GIFTS.slice(0, 3).map(g => `<button class="gift" style="background:${g[3]}" data-act="send" data-kind="${g[0]}">${g[1]}<small>${g[2]}</small></button>`).join('')}</div></div>`;
-  h += sponsor();
   h += `<div><h2 style="margin-bottom:4px">Coming up</h2>${ps.length ? `<div class="list">${ps.slice(0, 8).map(rowP).join('')}</div>` : `<p class="mute">Nobody here yet. Find friends or invite people from the Circle tab.</p>`}</div>`;
   return h + `<p class="mute">Early version: gifts are promises with a note. Nobody is charged yet; make good on it in person.</p></div>`;
 }

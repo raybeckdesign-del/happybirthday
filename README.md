@@ -12,7 +12,8 @@ Local businesses are found by zip code through Google Places. The sender chooses
 | `vendor/supabase.js` | Supabase's browser library (supabase-js 2.119.2, MIT license), stored here so the app doesn't depend on a CDN |
 | `api/config.js` | Gives the page the two public Supabase values |
 | `api/places.js` | Searches Google Places by zip code; the Google key stays on the server and only signed-in users can search |
-| `supabase/schema.sql` | Database tables and the rules that keep each circle private |
+| `supabase/schema.sql` | Database tables and the rules that keep each circle private (includes everything below) |
+| `supabase/fix-permissions.sql`, `supabase/group-gifts.sql` | Updates for a database set up with an earlier `schema.sql`: run each once |
 
 Hosting: Vercel (the page and the two `api/` functions). Database and sign-in: Supabase.
 
@@ -21,6 +22,7 @@ Hosting: Vercel (the page and the two `api/` functions). Database and sign-in: S
 ### 1. Supabase: create the database
 1. In your Supabase project, open **SQL Editor** → **New query**.
 2. Paste the whole of `supabase/schema.sql` and click **Run**. It should say "Success. No rows returned."
+   (Already set up with an older version? Run `supabase/group-gifts.sql` the same way to add group gifts and gift codes.)
 
 ### 2. Vercel: put the app online
 1. In Vercel, click **Add New…** → **Project** and import the `happybirthday` repository from GitHub.

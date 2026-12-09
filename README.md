@@ -22,7 +22,7 @@ Hosting: Vercel (the page and the two `api/` functions). Database and sign-in: S
 ### 1. Supabase: create the database
 1. In your Supabase project, open **SQL Editor** → **New query**.
 2. Paste the whole of `supabase/schema.sql` and click **Run**. It should say "Success. No rows returned."
-   (Already set up with an older version? Run `supabase/group-gifts.sql`, `supabase/friends.sql`, `supabase/circle-delete.sql` and `supabase/area.sql` the same way.)
+   (Already set up with an older version? Run `supabase/group-gifts.sql`, `supabase/friends.sql`, `supabase/circle-delete.sql`, `supabase/area.sql` and `supabase/payments.sql` the same way.)
 
 ### 2. Vercel: put the app online
 1. In Vercel, click **Add New…** → **Project** and import the `happybirthday` repository from GitHub.
@@ -53,3 +53,16 @@ Open the Vercel address on your phone, sign in with your email, and start a circ
 - Real money: Stripe for payments and prepaid virtual cards (Stripe Issuing) for "money to spend there".
 - Phone apps for iPhone and Android.
 - Group gifts and chain sponsorships.
+
+## Payments with Venmo and PayPal (sandbox first)
+
+Paying for money gifts and group gift shares runs through PayPal Checkout, which shows a Venmo button to people in the US. It stays hidden until all of these Vercel environment variables are set:
+
+| Name | Value |
+|---|---|
+| `PAYPAL_CLIENT_ID` | From developer.paypal.com → Apps & Credentials (Sandbox while testing) |
+| `PAYPAL_CLIENT_SECRET` | Same page. Server only. |
+| `PAYPAL_ENV` | `sandbox` while testing, `live` for real money |
+| `SUPABASE_SERVICE_KEY` | Supabase → Project Settings → API Keys → secret key. Server only: lets `api/pay.js` mark things paid. |
+
+Also run `supabase/payments.sql` once. The amount charged always comes from the database, and only the server can mark a gift or chip-in paid.

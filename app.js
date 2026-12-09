@@ -19,7 +19,7 @@ const store = (k, v) => { try { if (v === undefined) return localStorage.getItem
 
 const S = {uid: null, email: '', profiles: {}, circles: {}, members: {}, claims: {}, gifts: {}, loaded: false, tab: 'home', open: null,
   pendingJoin: store('hb-join'), failed: '', circle: null, shopFor: '', q: '', compose: null, auth: 'start',
-  zip: store('hb-zip') || '', stype: 'any', places: null, searching: false, searchErr: ''};
+  zip: store('hb-zip') || '', stype: 'any', q: '', places: null, searching: false, searchErr: ''};
 let sb = null;
 
 /* ---------- helpers ---------- */
@@ -202,12 +202,12 @@ function vShop() {
   let res = '';
   if (S.searching) res = `<p class="mute" style="margin:0">Searching…</p>`;
   else if (S.searchErr) res = `<p class="mute" style="margin:0;color:#9b1c1c">${esc(S.searchErr)}</p>`;
-  else if (S.places) res = S.places.length ? `<div class="list">${S.places.map((p, i) => `<div class="row"><div style="flex:1"><b style="display:block;font-weight:600;font-size:15px">${esc(p.name)}</b><span class="mute" style="font-size:12px">${p.type ? esc(p.type) + ' · ' : ''}${p.rating ? esc(p.rating.toFixed(1)) + '★ · ' : ''}${esc(p.address)}</span></div><button class="btn s" data-act="local" data-id="${i}">Send money</button></div>`).join('')}</div><p class="mute" style="margin:0;font-size:12px">Results from Google</p>` : `<p class="mute" style="margin:0">No businesses found. Try another type or zip code.</p>`;
+  else if (S.places) res = S.places.length ? `<div class="list">${S.places.map((p, i) => `<div class="row"><div style="flex:1"><b style="display:block;font-weight:600;font-size:15px">${esc(p.name)}</b><span class="mute" style="font-size:12px">${p.type ? esc(p.type) + ' · ' : ''}${p.rating ? esc(p.rating.toFixed(1)) + '★ · ' : ''}${esc(p.address)}</span></div><button class="btn s" data-act="local" data-id="${i}">Send money</button></div>`).join('')}</div><p class="mute" style="margin:0;font-size:12px">Results from Google</p>` : `<p class="mute" style="margin:0">No businesses found. Check the name or try another zip code.</p>`;
   return `<div class="stack"><h1>Gift shop</h1>
   ${ps.length ? `<div class="pills">${ps.slice(0, 6).map(p => `<button class="pill" aria-pressed="${p.uid === who}" data-act="for" data-id="${esc(p.uid)}">For ${esc(first(p.uid))}</button>`).join('')}</div>` : ''}
-  <div class="stack" style="gap:10px"><h2>Local spots</h2><p class="mute" style="margin:0">Find any business near them and send money to spend there.</p>
-  <form class="row" data-form="search" style="gap:8px"><input name="zip" class="search" placeholder="Zip code" aria-label="Zip code" inputmode="numeric" autocomplete="postal-code" maxlength="10" required value="${esc(S.zip)}" style="flex:1"><button class="btn">Search</button></form>
-  <div class="pills">${SPOT_TYPES.map(([k, l]) => `<button class="pill" aria-pressed="${S.stype === k}" data-act="stype" data-id="${k}">${l}</button>`).join('')}</div>${res}</div>
+  <div class="stack" style="gap:10px"><h2>Local spots</h2><p class="mute" style="margin:0">Search a business by name, or pick a type, then send money to spend there.</p>
+  <form class="stack" data-form="search" style="gap:8px"><input name="q" class="search" placeholder="Business name (optional), like Blue Door Cafe" aria-label="Business name" maxlength="60" autocomplete="off" value="${esc(S.q)}"><div class="row" style="gap:8px"><input name="zip" class="search" placeholder="Zip code" aria-label="Zip code" inputmode="numeric" autocomplete="postal-code" maxlength="10" required value="${esc(S.zip)}" style="flex:1"><button class="btn">Search</button></div></form>
+  <div class="pills">${SPOT_TYPES.map(([k, l]) => `<button class="pill" aria-pressed="${!S.q && S.stype === k}" data-act="stype" data-id="${k}">${l}</button>`).join('')}</div>${res}</div>
   <h2>Featured brands</h2>
   <div class="brands">${BRANDS.map((b, i) => `<div class="brand" style="background:${b[2]}"><h2>${esc(b[0])}</h2><p>${esc(b[1])}</p><button class="btn dark s" style="align-self:flex-start" data-act="brand" data-id="${i}">${who ? 'Send to ' + esc(first(who)) : 'Send a gift'}</button></div>`).join('')}</div>
   <div class="card"><p style="margin:0;font-weight:600;font-size:14px">A bigger moment?</p><p class="mute" style="margin:4px 0 0">Group gifts, where the whole circle chips in and signs one card, are coming soon.</p></div>
@@ -270,7 +270,7 @@ async function searchPlaces() {
   S.searching = true; S.searchErr = ''; render();
   try {
     const {data: {session}} = await sb.auth.getSession();
-    const r = await fetch(`/api/places?zip=${encodeURIComponent(S.zip)}&type=${encodeURIComponent(S.stype)}`, {headers: {Authorization: 'Bearer ' + (session?.access_token || '')}});
+    const r = await fetch(`/api/places?zip=${encodeURIComponent(S.zip)}&type=${encodeURIComponent(S.stype)}&q=${encodeURIComponent(S.q)}`, {headers: {Authorization: 'Bearer ' + (session?.access_token || '')}});
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { S.searchErr = j.error || 'Search failed. Try again.'; S.places = null; }
     else S.places = j.places || [];
@@ -288,7 +288,7 @@ document.addEventListener('click', async e => {
   if (a === 'brand') { const b = BRANDS[+id]; S.compose = {to: S.shopFor || '', chain: '', kind: 'custom', label: b[3]}; render(); }
   if (a === 'local') { const p = S.places?.[+id]; if (p) { S.compose = {to: S.shopFor || '', chain: '', kind: 'local', spot: {name: p.name, address: p.address, place_id: p.place_id}, amount: 10}; render(); } }
   if (a === 'amt') { const f = $('[data-form=gift]'); Object.assign(S.compose, {to: f.to.value, note: f.note.value, amount: +id}); render(); }
-  if (a === 'stype') { S.stype = id; if (S.zip) searchPlaces(); else render(); }
+  if (a === 'stype') { S.stype = id; S.q = ''; if (S.zip) searchPlaces(); else render(); }
   if (a === 'shopfor') { S.shopFor = id; go('shop'); }
   if (a === 'for') { S.shopFor = S.shopFor === id ? '' : id; render(); }
   if (a === 'circle') { S.circle = id; render(); }
@@ -322,7 +322,7 @@ document.addEventListener('submit', async e => {
       if (r) { S.circle = r.data; flash(`${name} is ready. Tap Invite to bring people in.`); }
     }
     if (kind === 'join') await joinCode(f.code.value.trim().toUpperCase());
-    if (kind === 'search') { S.zip = f.zip.value.trim(); store('hb-zip', S.zip); await searchPlaces(); }
+    if (kind === 'search') { S.zip = f.zip.value.trim(); S.q = f.q.value.trim(); store('hb-zip', S.zip); await searchPlaces(); }
     if (kind === 'gift') {
       const c = S.compose, to = f.to.value; if (!to) return;
       const id = uuid(), amount = c.kind === 'local' ? Math.round(+f.amount.value) : 0;

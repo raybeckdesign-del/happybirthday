@@ -8,6 +8,7 @@ const DAY = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturd
 const TINTS = ['#ffe3de','#e4deff','#d7f2dd','#c9e8ff','#fff1d1','#ffd9d3'];
 const GIFTS = [['coffee','Coffee','$5','#ffe3de'],['beer','Beer','$8','#fff1d1'],['cupcake','Cupcake','$6','#e4deff'],['flowers','Flowers','$25','#d7f2dd'],['book','A book','$15','#c9e8ff'],['custom','Something else','','#f4f1fb']];
 const BRANDS = [
+  ['Amazon', 'Money to spend on anything at Amazon. From $10', '#fff1d1', 'An Amazon gift', {name: 'Amazon', address: 'Online at amazon.com'}],
   ['YETI', 'Tumblers, coolers and gear. From $25', '#c9e8ff', 'A YETI gift'],
   ['Barnes & Noble', 'Any book, any genre. From $10', '#d7f2dd', 'A Barnes & Noble gift'],
   ['Your brand here', 'Partner stores join the shop soon', '#f4f1fb', 'A gift']
@@ -256,7 +257,7 @@ function vShop() {
   return `<div class="stack"><h1>Gift shop</h1>
   ${ps.length ? `<div class="pills">${ps.slice(0, 6).map(p => `<button class="pill" aria-pressed="${p.uid === who}" data-act="for" data-id="${esc(p.uid)}">For ${esc(first(p.uid))}</button>`).join('')}</div>` : ''}
   <div class="stack" style="gap:10px"><h2>Local spots</h2><p class="mute" style="margin:0">Search a business by name, or pick a type, then send money to spend there.</p>
-  <form class="stack" data-form="search" style="gap:8px"><input name="q" class="search" placeholder="Business name (optional), like Blue Door Cafe" aria-label="Business name" maxlength="60" autocomplete="off" value="${esc(S.q)}"><div class="row" style="gap:8px"><input name="zip" class="search" placeholder="Zip code" aria-label="Zip code" inputmode="numeric" autocomplete="postal-code" maxlength="10" required value="${esc(S.zip)}" style="flex:1"><button class="btn">Search</button></div></form>
+  <form class="stack" data-form="search" style="gap:8px"><input name="q" class="search" placeholder="Business name (optional)" aria-label="Business name" maxlength="60" autocomplete="off" value="${esc(S.q)}"><div class="row" style="gap:8px"><input name="zip" class="search" placeholder="Zip code" aria-label="Zip code" inputmode="numeric" autocomplete="postal-code" maxlength="10" required value="${esc(S.zip)}" style="flex:1"><button class="btn">Search</button></div></form>
   <div class="pills">${SPOT_TYPES.map(([k, l]) => `<button class="pill" aria-pressed="${!S.q && S.stype === k}" data-act="stype" data-id="${k}">${l}</button>`).join('')}</div>${res}</div>
   <h2>Featured brands</h2>
   <div class="brands">${BRANDS.map((b, i) => `<div class="brand" style="background:${b[2]}"><h2>${esc(b[0])}</h2><p>${esc(b[1])}</p><button class="btn dark s" style="align-self:flex-start" data-act="brand" data-id="${i}">${who ? 'Send to ' + esc(first(who)) : 'Send a gift'}</button></div>`).join('')}</div>
@@ -357,7 +358,7 @@ document.addEventListener('click', async e => {
   if (a === 'claim') claim(id);
   if (a === 'unclaim') { const n = nextB(S.profiles[id]?.birthday); await act(sb.from('claims').delete().eq('target', id).eq('year', n.year).eq('by_user', S.uid)); }
   if (a === 'send') { S.compose = {to: id || S.shopFor || '', chain: t.dataset.chain || '', kind: t.dataset.kind || 'coffee'}; render(); }
-  if (a === 'brand') { const b = BRANDS[+id]; S.compose = {to: S.shopFor || '', chain: '', kind: 'custom', label: b[3]}; render(); }
+  if (a === 'brand') { const b = BRANDS[+id]; S.compose = b[4] ? {to: S.shopFor || '', chain: '', kind: 'local', spot: {...b[4]}, amount: 25} : {to: S.shopFor || '', chain: '', kind: 'custom', label: b[3]}; render(); }
   if (a === 'local') { const p = S.places?.[+id]; if (p) { S.compose = {to: S.shopFor || '', chain: '', kind: 'local', spot: {name: p.name, address: p.address, place_id: p.place_id}, amount: 10}; render(); } }
   if (a === 'amt') { keep(); S.compose.amount = +id; render(); }
   if (a === 'goal') { keep(); S.compose.goal = +id; render(); }

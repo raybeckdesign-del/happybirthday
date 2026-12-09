@@ -132,6 +132,9 @@ drop policy if exists "send gifts in my circles" on public.gifts;
 create policy "see gifts in my circles" on public.gifts for select using (public.shares_circle(auth.uid(), from_user) or public.shares_circle(auth.uid(), to_user));
 create policy "send gifts in my circles" on public.gifts for insert with check (from_user = auth.uid() and public.shares_circle(auth.uid(), to_user));
 
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on public.profiles, public.circles, public.members, public.claims, public.gifts to authenticated;
+grant execute on function public.shares_circle(uuid, uuid), public.is_member(uuid) to authenticated;
 grant execute on function public.join_circle(text), public.create_circle(text), public.thank_gift(uuid) to authenticated;
 
 -- Live updates in the app ---------------------------------------------------

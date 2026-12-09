@@ -75,7 +75,7 @@ async function load() {
     sb.from('gifts').select('id,from_user,to_user,kind,label,note,amount,spot,chain,thanked,created_at').order('created_at', {ascending: false}).limit(1000),
   ]);
   const err = [p, c, m, cl, g].find(r => r.error);
-  if (err) { console.error(err.error); if (!S.loaded) { S.failed = 'The app could not load its data. If you just set it up, check that supabase/schema.sql was run. Then reload.'; render(); } return; }
+  if (err) { console.error(err.error); if (!S.loaded) { S.failed = 'The app could not load its data. If you just set it up, check that supabase/schema.sql was run. Then reload. (' + (err.error.message || err.error.code || 'unknown error') + ')'; render(); } return; }
   S.profiles = Object.fromEntries(p.data.map(r => [r.id, r]));
   S.circles = Object.fromEntries(c.data.map(r => [r.id, r]));
   S.members = Object.fromEntries(m.data.map(r => [r.circle_id + '_' + r.user_id, {circle: r.circle_id, uid: r.user_id, at: Date.parse(r.created_at)}]));

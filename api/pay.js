@@ -141,6 +141,8 @@ export default async function handler(req, res) {
       if (!owed) return res.status(400).json({ error: 'Nothing to pay for here, or it is already paid.' });
       const r = await paypal('/v2/checkout/orders', {
         intent: 'CAPTURE',
+        // Gifts are digital: no shipping address, and show our name instead of the PayPal app's.
+        application_context: { brand_name: 'Happy Birthday', shipping_preference: 'NO_SHIPPING', user_action: 'PAY_NOW' },
         purchase_units: [{
           amount: { currency_code: 'USD', value: owed.amount.toFixed(2) },
           description: owed.label.slice(0, 127),

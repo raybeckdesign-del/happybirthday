@@ -19,7 +19,7 @@ const TABS = ['home', 'circle', 'chains', 'shop', 'me', 'wallet'];
 const GOALS = [30, 50, 60, 100, 150];
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (_) { return null; } };
 
-const S = {uid: null, email: '', profiles: {}, circles: {}, members: {}, claims: {}, gifts: {}, pots: {}, chips: {}, potsOff: true, friends: {}, friendsOff: true, findQ: '', found: null, pendingAdd: store('hb-add'), areaOn: false, pp: null, payOn: false, loaded: false, tab: 'home', open: null,
+const S = {uid: null, email: '', profiles: {}, circles: {}, members: {}, claims: {}, gifts: {}, pots: {}, chips: {}, potsOff: true, friends: {}, friendsOff: true, findQ: '', found: null, pendingAdd: store('hb-add'), pendingFriend: store('hb-friend'), areaOn: false, pp: null, payOn: false, loaded: false, tab: 'home', open: null,
   pendingJoin: store('hb-join'), failed: '', circle: null, shopFor: '', compose: null, auth: 'start',
   zip: store('hb-zip') || '', stype: 'any', q: '', places: null, searching: false, searchErr: ''};
 let sb = null, potCh = null;
@@ -112,6 +112,8 @@ async function load() {
     potCh.subscribe();
   }
   S.loaded = true;
+  if (!S.friendsOff && S.profiles[S.uid] && !S.myLink) { const lk = await sb.rpc('my_link'); S.myLink = lk.error ? null : lk.data; }
+  if (S.pendingFriend && S.profiles[S.uid] && !S.friendsOff) await useLink(S.pendingFriend);
   if (S.pendingAdd && S.profiles[S.uid] && !S.friendsOff) await addByLink(S.pendingAdd);
   if (S.pendingJoin && S.profiles[S.uid]) await joinCode(S.pendingJoin);
   render();
@@ -124,6 +126,15 @@ async function act(promise, okMsg) {
   if (okMsg) flash(okMsg);
   await load();
   return r;
+}
+async function useLink(code) {
+  S.pendingFriend = null; store('hb-friend', null);
+  if (location.hash.startsWith('#friend-')) history.replaceState(null, '', '#home');
+  const r = await sb.rpc('use_link', {link: code});
+  if (r.error) { console.error(r.error); flash('That friend link did not work. Ask them to send it again.'); return; }
+  if (!r.data) { flash('That link is your own, or it has expired.'); return; }
+  flash(`You and ${r.data.split(' ')[0]} are now friends.`);
+  await load();
 }
 async function addByLink(name) {
   S.pendingAdd = null; store('hb-add', null);
@@ -164,7 +175,8 @@ function vSignIn() {
   : `<form class="stack" data-form="signin"><div><label for="em">Your email</label><input id="em" name="email" type="email" required autocomplete="email" inputmode="email" value="${esc(S.email)}"></div>
     <button class="btn">Send me a sign-in link</button><p class="mute" style="margin:0">No password. We email you a link each time you sign in on a new device.</p></form>`}
   ${S.pendingJoin ? `<p class="mute">After you sign in, you'll join the circle with code <b>${esc(S.pendingJoin)}</b>.</p>` : ''}
-  ${S.pendingAdd ? `<p class="mute">After you sign in, you'll be friends with <b>@${esc(S.pendingAdd)}</b>.</p>` : ''}</div>`;
+  ${S.pendingAdd ? `<p class="mute">After you sign in, you'll be friends with <b>@${esc(S.pendingAdd)}</b>.</p>` : ''}
+  ${S.pendingFriend ? `<p class="mute">After you sign in, you'll be friends with the person who sent you this link.</p>` : ''}</div>`;
 }
 function profileForm(p, intro) {
   const [m, d] = (p.birthday || '-').split('-');
@@ -516,7 +528,7 @@ document.addEventListener('click', async e => {
   if (a === 'copy') { const txt = `Join my circle on Happy Birthday: ${inviteLink(id)}`; try { await navigator.clipboard.writeText(txt); flash('Invite copied. Paste it in a text.'); } catch (_) { flash('Send this link: ' + inviteLink(id)); } }
   if (a === 'befriend') { const f = S.friends[id]; await befriend(id, t.dataset.name || f?.name); }
   if (a === 'unfriend') { const f = S.friends[id]; const nmx = f?.name || nm(id); if (f?.status !== 'accepted' || confirm(`Remove ${nmx} as a friend?`)) await act(sb.from('friendships').delete().eq('a', S.uid < id ? S.uid : id).eq('b', S.uid < id ? id : S.uid), f?.status === 'accepted' ? 'Friend removed.' : 'Request removed.'); }
-  if (a === 'copyadd') { const u = S.profiles[S.uid]?.username, l = `${location.origin}/#add-${u}`; try { await navigator.clipboard.writeText(`Add me on Happy Birthday: ${l}`); flash('Link copied. Paste it in a text.'); } catch (_) { flash('Send this link: ' + l); } }
+  if (a === 'copyadd') { const u = S.profiles[S.uid]?.username, l = S.myLink ? `${location.origin}/#friend-${S.myLink}` : `${location.origin}/#add-${u}`; try { await navigator.clipboard.writeText(`Add me on Happy Birthday: ${l}`); flash('Link copied. Paste it in a text.'); } catch (_) { flash('Send this link: ' + l); } }
   if (a === 'delcircle') { const c = S.circles[id];
     if (c && confirm(`Delete the ${c.name} circle? Everyone in it is removed from it. Gifts already sent are kept.`)) {
       const r = await sb.from('circles').delete().eq('id', id).select('id');
@@ -599,7 +611,8 @@ document.addEventListener('submit', async e => {
 });
 function route() {
   const h = location.hash.slice(1);
-  if (h.startsWith('add-')) { S.pendingAdd = h.slice(4).toLowerCase(); store('hb-add', S.pendingAdd); S.tab = 'circle'; if (S.loaded && S.profiles[S.uid] && !S.friendsOff) addByLink(S.pendingAdd); }
+  if (h.startsWith('friend-')) { S.pendingFriend = h.slice(7).toLowerCase(); store('hb-friend', S.pendingFriend); if (S.loaded && S.profiles[S.uid] && !S.friendsOff) useLink(S.pendingFriend); }
+  else if (h.startsWith('add-')) { S.pendingAdd = h.slice(4).toLowerCase(); store('hb-add', S.pendingAdd); S.tab = 'circle'; if (S.loaded && S.profiles[S.uid] && !S.friendsOff) addByLink(S.pendingAdd); }
   else if (h.startsWith('join-')) { S.pendingJoin = h.slice(5).toUpperCase(); store('hb-join', S.pendingJoin); if (S.loaded && S.profiles[S.uid]) joinCode(S.pendingJoin); }
   else if (TABS.includes(h)) { S.tab = h; S.open = null; }
   render(); scrollTo(0, 0);

@@ -16,7 +16,7 @@ const BRANDS = [
 const AMOUNTS = [5, 10, 20, 25, 50];
 // Quick picks on the Send screen: [place type, label, usual amount, color]. Tapping one finds those places nearby.
 const QUICK = [['coffee', 'Coffee', 5, '#ffe3de'], ['drinks', 'Drinks', 10, '#fff1d1'], ['bakery', 'Bakery', 6, '#e4deff'], ['food', 'Dinner', 30, '#ffd9d3'], ['flowers', 'Flowers', 25, '#d7f2dd'], ['books', 'Books', 15, '#c9e8ff']];
-const TABS = ['home', 'circle', 'shop', 'me', 'wallet'];
+const TABS = ['home', 'circle', 'shop', 'me', 'wallet', 'notes'];
 const GOALS = [30, 50, 60, 100, 150];
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (_) { return null; } };
 
@@ -25,6 +25,7 @@ const S = {uid: null, email: '', profiles: {}, circles: {}, members: {}, claims:
   zip: store('hb-zip') || '', stype: 'any', q: '', places: null, searching: false, searchErr: ''};
 let sb = null, potCh = null;
 // Real brand gift cards (Tremendous). S.tc = server says they're set up; S.cardsOn = table exists too.
+Object.assign(S, {notes: [], notesOn: false, push: '', schedOn: false});
 Object.assign(S, {tc: null, cardsOn: false, cards: {}, brands: null, brandsErr: '', brandQ: '', cardAsked: {}});
 const FEATURED = ['Amazon', 'YETI', 'Starbucks', 'Target', 'Barnes & Noble', 'DoorDash', 'Uber Eats', 'Sephora', 'Nike', 'Home Depot', 'Lowe', 'Chipotle', 'Best Buy', 'Apple'];
 const isCard = g => !!g?.spot?.product;
@@ -116,7 +117,7 @@ async function load() {
   S.circles = Object.fromEntries(c.data.map(r => [r.id, r]));
   S.members = Object.fromEntries(m.data.map(r => [r.circle_id + '_' + r.user_id, {circle: r.circle_id, uid: r.user_id, at: Date.parse(r.created_at)}]));
   S.claims = Object.fromEntries(cl.data.map(r => [r.target + '_' + r.year, {target: r.target, year: r.year, by: r.by_user}]));
-  S.gifts = Object.fromEntries(g.data.map(r => [r.id, {id: r.id, from: r.from_user, to: r.to_user, kind: r.kind, label: r.label, note: r.note, amount: r.amount, spot: r.spot, chain: r.chain, thanked: r.thanked, code: r.code || '', pot: r.pot || null, paid: !!r.paid_at, at: Date.parse(r.created_at)}]));
+  S.gifts = Object.fromEntries(g.data.map(r => [r.id, {id: r.id, from: r.from_user, to: r.to_user, kind: r.kind, label: r.label, note: r.note, amount: r.amount, spot: r.spot, chain: r.chain, thanked: r.thanked, code: r.code || '', pot: r.pot || null, paid: !!r.paid_at, at: Date.parse(r.created_at), due: r.deliver_at ? Date.parse(r.deliver_at) : 0}]));
   const [pt, ch] = await Promise.all([sb.from('pots').select('*'), sb.from('chips').select('*')]);
   S.potsOff = !!(pt.error || ch.error);
   if (!S.potsOff) {
@@ -126,6 +127,11 @@ async function load() {
   S.areaOn = !(await sb.from('profiles').select('area').limit(1)).error;
   S.photoOn = !(await sb.from('profiles').select('avatar').limit(1)).error;
   S.payOn = !!S.pp && !(await sb.from('gifts').select('paid_at').limit(1)).error;
+  S.schedOn = !(await sb.from('gifts').select('deliver_at').limit(1)).error;
+  const nt = await sb.from('notifications').select('*').order('created_at', {ascending: false}).limit(50);
+  S.notesOn = !nt.error;
+  if (S.notesOn) S.notes = nt.data;
+  if (S.notesOn && !S.pushChecked) { S.pushChecked = true; checkPush(); }
   if (S.tc && S.payOn) {
     const gc = await sb.from('gift_cards').select('gift,status,link');
     S.cardsOn = !gc.error;
@@ -134,9 +140,10 @@ async function load() {
   const fr = await sb.rpc('my_friends');
   S.friendsOff = !!fr.error;
   if (!S.friendsOff) S.friends = Object.fromEntries((fr.data || []).map(r => [r.other, {uid: r.other, name: r.name, username: r.username, status: r.status, incoming: r.incoming}]));
-  if (!potCh && !(S.potsOff && S.friendsOff)) {
+  if (!potCh && !(S.potsOff && S.friendsOff && !S.notesOn)) {
     potCh = sb.channel('hb-more');
     for (const table of [...(S.potsOff ? [] : ['pots', 'chips']), ...(S.friendsOff ? [] : ['friendships']), ...(S.cardsOn ? ['gift_cards'] : [])]) potCh.on('postgres_changes', {event: '*', schema: 'public', table}, soon);
+    if (S.notesOn) potCh.on('postgres_changes', {event: 'INSERT', schema: 'public', table: 'notifications'}, p => { if (p.new?.user_id === S.uid && !S.notes.some(n => n.id === p.new.id)) { S.notes = [p.new, ...S.notes]; flash(noteText(p.new)); render(); } });
     potCh.subscribe();
   }
   S.loaded = true;
@@ -222,8 +229,92 @@ function vOnboard() {
   return `<div class="stack"><div class="row" style="gap:10px">${logo()}<div><p class="mute" style="margin:0">Almost there</p><h1>Happy Birthday</h1></div></div>
   <p class="mute" style="margin:0;font-size:15px">Tell your circle who you are and when to celebrate you.</p>${profileForm({}, true)}</div>`;
 }
+/* ---------- notifications ---------- */
+const fn = s => String(s || '').split(' ')[0] || 'Someone';
+function noteText(n) {
+  const who = n.is_group ? `${fn(n.actor_name)} and friends` : fn(n.actor_name);
+  if (n.kind === 'got') return `${who} sent you a gift 🎁`;
+  const b = n.subject && nextB(S.profiles[n.subject]?.birthday);
+  return `${who} just gifted ${fn(n.subject_name)}${!b || b.days > 14 ? '' : b.days === 0 ? ' · it\'s their birthday today' : b.days === 1 ? ' · their birthday is tomorrow' : ` · their birthday is ${when(b)}`} 🎉`;
+}
+const unread = () => S.notes.filter(n => !n.read_at).length;
+const pushable = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+async function pushApi(body) {
+  const {data: {session}} = await sb.auth.getSession();
+  const r = await fetch('/api/push', {method: 'POST', headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + (session?.access_token || '')}, body: JSON.stringify(body)});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Notifications are not working right now.');
+  return j;
+}
+// Send waiting notifications to phones right away (after a gift goes out).
+const pushNow = () => { if (S.notesOn) pushApi({action: 'flush'}).catch(() => {}); };
+async function savePushSub(sub) {
+  const j = sub.toJSON();
+  await sb.from('push_subs').upsert({endpoint: j.endpoint, user_id: S.uid, p256dh: j.keys.p256dh, auth: j.keys.auth}, {onConflict: 'endpoint'});
+}
+// Is this phone already set up? Keep its subscription saved and up to date.
+async function checkPush() {
+  if (!pushable()) { S.push = 'unsupported'; return; }
+  try {
+    const reg = await navigator.serviceWorker.register('/sw.js');
+    if (Notification.permission === 'denied') { S.push = 'blocked'; render(); return; }
+    const sub = await reg.pushManager.getSubscription();
+    if (sub && Notification.permission === 'granted') { await savePushSub(sub); S.push = 'on'; } else S.push = 'off';
+  } catch (_) { S.push = 'off'; }
+  render();
+}
+async function turnOnPush() {
+  try {
+    if (await Notification.requestPermission() !== 'granted') { S.push = 'blocked'; render(); return; }
+    const reg = await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready;
+    const {publicKey} = await pushApi({action: 'key'});
+    if (!publicKey) throw new Error('Phone notifications are not set up on the server yet.');
+    const key = Uint8Array.from(atob(publicKey.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+    let sub = await reg.pushManager.getSubscription();
+    if (sub) await sub.unsubscribe();
+    sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: key});
+    await savePushSub(sub);
+    S.push = 'on'; flash('Notifications are on.');
+  } catch (e) { flash(e.message || 'Could not turn on notifications.'); }
+  render();
+}
+function pushCard() {
+  if (S.push === 'on' || !S.notesOn) return '';
+  const body = S.push === 'unsupported'
+    ? (isIOS() ? 'On iPhone: tap the Share button, then <b>Add to Home Screen</b>. Open Happy Birthday from your Home Screen, then come back here to turn notifications on.' : 'This browser can\'t show notifications. Try Chrome or Safari, or add the app to your Home Screen.')
+    : S.push === 'blocked' ? 'Notifications are blocked for this app. Turn them on in your phone or browser settings, then come back.'
+    : 'Get a notification when someone in your circle gets a gift, so you never miss a birthday.';
+  return `<div class="card stack" style="gap:10px;background:#e4deff"><b style="font-weight:600">Turn on notifications</b><p style="margin:0;font-size:14px">${body}</p>${S.push === 'off' ? `<button class="btn" data-act="pushon">Turn on notifications</button>` : ''}</div>`;
+}
+function vNotes() {
+  if (S.notes.some(n => !n.read_at)) setTimeout(markRead, 1200);
+  return `<div class="stack"><button class="btn line s" style="align-self:flex-start;border-color:#c9c1e6;color:var(--ink)" data-act="home">Back</button><h1>Notifications</h1>
+  ${pushCard()}
+  ${S.notes.length ? `<div class="list">${S.notes.map(n => `<button data-act="note" data-id="${esc(n.id)}" style="all:unset;cursor:pointer;display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)">${n.subject && S.profiles[n.subject] ? av(n.kind === 'got' ? n.actor : n.subject) : `<span class="av">🎁</span>`}<span style="flex:1;min-width:0"><span style="display:block;font-size:15px;${n.read_at ? '' : 'font-weight:600'}">${esc(noteText(n))}</span><span class="mute" style="font-size:12px">${esc(ago(n.created_at))}</span></span>${n.read_at ? '' : '<span aria-label="new" style="width:9px;height:9px;border-radius:50%;background:var(--vio)"></span>'}</button>`).join('')}</div>`
+    : `<p class="mute">Nothing yet. When someone in your circle gets a gift, you'll see it here.</p>`}</div>`;
+}
+function ago(t) {
+  const m = Math.round((Date.now() - Date.parse(t)) / 6e4);
+  return m < 1 ? 'Just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : m < 2880 ? 'Yesterday' : new Date(t).toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
+}
+async function markRead() {
+  if (!S.notes.some(n => !n.read_at) || S.marking) return;
+  S.marking = true;
+  const r = await sb.rpc('mark_notifications_read');
+  if (!r.error) { const now = new Date().toISOString(); S.notes = S.notes.map(n => ({...n, read_at: n.read_at || now})); }
+  S.marking = false; render();
+}
+/* ---------- scheduled gifts ---------- */
+const scheduled = () => Object.values(S.gifts).filter(g => g.from === S.uid && g.due > Date.now()).sort((a, b) => a.due - b.due);
+const dayLabel = t => { const d = new Date(t); return `${MON[d.getMonth()]} ${d.getDate()}`; };
+// Their next birthday, as the moment a scheduled gift appears (morning, US time).
+function birthdayAt(uid) {
+  const n = nextB(S.profiles[uid]?.birthday); if (!n) return null;
+  const d = n.dt; return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T12:00:00Z`;
+}
 function header() {
-  return `<div class="row" style="justify-content:space-between"><div class="row" style="gap:10px">${logo()}<h1 style="font-size:24px;white-space:nowrap">Happy Birthday</h1></div><a href="#me" aria-label="Your profile" style="text-decoration:none">${av(S.uid, 44)}</a></div>`;
+  return `<div class="row" style="justify-content:space-between"><div class="row" style="gap:10px">${logo()}<h1 style="font-size:24px;white-space:nowrap">Happy Birthday</h1></div><div class="row" style="gap:10px">${S.notesOn ? `<a href="#notes" aria-label="Notifications${unread() ? ', ' + unread() + ' new' : ''}" style="position:relative;width:44px;height:44px;border-radius:50%;background:var(--soft);display:grid;place-items:center;text-decoration:none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5b3df5" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8.5 3 8.5H3S6 15 6 8"/><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0"/></svg>${unread() ? `<span aria-hidden="true" style="position:absolute;top:-2px;right:-2px;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;background:#e5484d;color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center">${unread() > 9 ? '9+' : unread()}</span>` : ''}</a>` : ''}<a href="#me" aria-label="Your profile" style="text-decoration:none">${av(S.uid, 44)}</a></div></div>`;
 }
 function vHome() {
   const ps = people(), circles = myCircles();
@@ -247,13 +338,16 @@ function vHome() {
   if (pots.length) h += `<div class="stack" style="gap:10px"><h2>Group gifts</h2>${pots.map(vPot).join('')}</div>`;
   if (S.areaOn && !S.profiles[S.uid]?.area) h += `<a href="#me" class="card row" style="text-decoration:none;color:inherit;background:#fff1d1"><span style="flex:1"><b style="display:block;font-weight:600">Add your city or zip code</b><span style="font-size:13px">So friends can find gift spots near you.</span></span><span aria-hidden="true" style="font-size:20px">›</span></a>`;
   const owe = S.payOn ? toPay() : [];
+  const sch = scheduled();
+  if (sch.length) h += `<div class="card stack" style="gap:10px"><h2>Scheduled</h2>${sch.map(g => `<div class="row" style="gap:8px"><span style="flex:1;font-size:14px">${esc(giftLabel(g))} for <b style="font-weight:600">${esc(first(g.to))}</b><br><span class="mute" style="font-size:12px">Arrives ${esc(dayLabel(g.due))}${g.paid ? ' · Paid ✓' : ''}</span></span>${g.paid ? '' : `<button class="btn ghost s" data-act="unsched" data-id="${esc(g.id)}">Cancel</button>`}</div>`).join('')}</div>`;
+  if (S.push === 'off' && !store('hb-push-later')) h += `<div class="card row" style="gap:12px;background:#e4deff"><span style="flex:1;font-size:14px"><b style="display:block;font-weight:600">Never miss a birthday</b>Get a notification when someone in your circle gets a gift.</span><span class="stack" style="gap:6px"><button class="btn s" data-act="pushon">Turn on</button><button class="btn ghost s" data-act="pushlater">Not now</button></span></div>`;
   if (owe.length) h += `<div class="card stack" style="gap:10px;background:#e6f7ee;color:#0e5a34"><h2 style="color:var(--ink)">To pay</h2>${owe.map(o => `<div class="row" style="gap:8px"><span style="flex:1;font-size:14px">${esc(o.label)}</span><button class="btn s" data-act="pay" data-kind="${o.kind}" data-id="${esc(o.id)}">Pay $${o.amount}</button></div>`).join('')}</div>`;
   h += `<div><h2 style="margin-bottom:4px">Coming up</h2>${ps.length ? `<div class="list">${ps.slice(0, 8).map(rowP).join('')}</div>` : `<p class="mute">No one yet. <a href="#circle">Find friends</a></p>`}</div>`;
   return h + `</div>`;
 }
 function rowP(p) {
   const c = p.claim;
-  const right = c ? (c.by === S.uid ? `<button class="chip" style="cursor:pointer" data-act="unclaim" data-id="${esc(p.uid)}" title="Tap to undo">You have it</button>` : `<span class="chip">${esc(first(c.by))} has it</span>`)
+  const right = c ? (c.by === S.uid ? (scheduled().some(g => g.to === p.uid) ? `<span class="chip">Scheduled 🎁</span>` : `<button class="chip" style="cursor:pointer" data-act="unclaim" data-id="${esc(p.uid)}" title="Tap to undo">You have it</button>`) : `<span class="chip">${esc(first(c.by))} has it</span>`)
     : `<button class="btn line s" data-act="claim" data-id="${esc(p.uid)}">I've got this</button>`;
   return `<div class="row"><button data-act="shopfor" data-id="${esc(p.uid)}" aria-label="Send ${esc(nm(p.uid))} a gift" style="all:unset;cursor:pointer;flex:1;display:flex;align-items:center;gap:12px;min-width:0">${av(p.uid)}<span style="min-width:0"><b style="display:block;font-weight:600;font-size:15px">${esc(nm(p.uid))}</b><span class="mute" style="font-size:12px">${esc(when(p.n))}${p.n.days < 7 && p.n.days > 1 ? ' · in ' + p.n.days + ' days' : ''}</span></span></button>${right}</div>`;
 }
@@ -265,7 +359,7 @@ function vGift(g) {
   ${g.spot?.address && !isCard(g) ? `<p style="margin:0;font-size:13px">Spend it at ${esc(g.spot.name)}, ${esc(g.spot.address)}</p>` : ''}
   ${cs.length > 1 ? `<div style="border-radius:14px;background:#fff;padding:4px 12px">${cs.map(c => `<div class="row" style="padding:8px 0;font-size:13px;gap:8px"><b style="font-weight:600">${esc(first(c.uid))}</b><span style="flex:1;color:#4a4458">${c.note ? '“' + esc(c.note) + '”' : ''}</span><span>$${c.amount}</span></div>`).join('')}</div>` : ''}
   ${mine && g.code && !isCard(g) ? `<div style="border-radius:14px;background:#1b1530;color:#fff;padding:12px;display:flex;justify-content:space-between;gap:8px;align-items:center"><span style="font-size:12px;color:#c9c1e6">Gift code</span><b style="font:600 16px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em">${esc(fmtCode(g.code))}</b></div>` : ''}
-  <div style="border-radius:14px;background:#fff;padding:12px;font-size:13px;display:flex;justify-content:space-between;gap:8px"><span>Sent ${esc(new Date(g.at).toLocaleDateString())}</span><span style="font-weight:600">${isCard(g) ? 'A gift card' : 'A promise'} from ${esc(names(from))}</span></div></div>${mine && isCard(g) && S.cardsOn ? cardBox(g) : ''}`;
+  <div style="border-radius:14px;background:#fff;padding:12px;font-size:13px;display:flex;justify-content:space-between;gap:8px"><span>${g.due > Date.now() ? `Arrives ${esc(dayLabel(g.due))}` : `Sent ${esc(new Date(g.due || g.at).toLocaleDateString())}`}</span><span style="font-weight:600">${isCard(g) ? 'A gift card' : 'A promise'} from ${esc(names(from))}</span></div></div>${mine && isCard(g) && S.cardsOn ? cardBox(g) : ''}`;
   if (g.to !== S.uid) return h + `</div>`;
   if (!g.thanked) return h + `<button class="btn dark" data-act="thank" data-id="${esc(g.id)}">Say thank you to ${esc(names(from))}</button></div>`;
   h += `<div style="border-radius:24px;border:1.5px solid var(--vio);padding:20px;display:flex;flex-direction:column;gap:14px"><p class="mute" style="margin:0;font-size:13px">Thanks sent. This gift is part of a chain:</p>${chainLine(gs, !!next)}`;
@@ -471,6 +565,14 @@ function vMe() {
   <button class="btn ghost" data-act="signout">Sign out</button>
   <p class="mute">Early version. Gifts are promises with a note; nobody is charged yet. People in your circles can see your name, birthday, claims and gifts.</p></div>`;
 }
+// "Now" or "On their birthday": pay today, it arrives on the day.
+function whenPick(c) {
+  if (!S.schedOn || c.group || !c.to) return '';
+  const n = nextB(S.profiles[c.to]?.birthday);
+  if (!n || n.days < 2) { c.later = false; return ''; }
+  return `<div><label>When</label><div class="two"><button type="button" class="pill" style="height:44px" aria-pressed="${!c.later}" data-act="when" data-id="0">Now</button><button type="button" class="pill" style="height:44px" aria-pressed="${!!c.later}" data-act="when" data-id="1">On their birthday · ${MON[n.dt.getMonth()]} ${n.dt.getDate()}</button></div>
+    ${c.later ? `<p class="mute" style="margin:8px 0 0;font-size:13px">Set it and forget it. ${esc(first(c.to))} gets it the morning of their birthday, and your circle hears about it then.</p>` : ''}</div>`;
+}
 function localPick(c) {
   const sp = c.spot || {name: 'a local spot', address: ''}, card = !!sp.product;
   const lo = card ? sp.min : 1, hi = card ? sp.max : 500, amts = card ? [...new Set([sp.min, ...AMOUNTS.filter(v => v > sp.min && v < sp.max), ...(sp.max <= 100 ? [sp.max] : [100])])].slice(0, 6) : AMOUNTS;
@@ -503,6 +605,7 @@ function vSheet() {
     <div><label for="gt">To</label><select id="gt" name="to" required><option value="">Choose someone</option>${ps.map(p => `<option value="${esc(p.uid)}"${p.uid === c.to ? ' selected' : ''}>${esc(nm(p.uid))} · ${esc(when(p.n))}</option>`).join('')}</select></div>
     ${kind === 'local' ? localPick(c) : `<div><label>Gift</label><div class="gifts">${GIFTS.map(g => `<button type="button" class="gift" style="background:${g[3]}" aria-pressed="${g[0] === kind}" data-act="kind" data-kind="${g[0]}">${g[1]}<small>${g[2] || 'you choose'}</small></button>`).join('')}</div></div>`}
     ${kind === 'custom' ? `<div><label for="gl">What is it?</label><input id="gl" name="label" required maxlength="60" placeholder="Concert tickets, a new mug…" value="${esc(c.label || '')}"></div>` : ''}
+    ${whenPick(c)}
     <div><label for="gn">Note</label><textarea id="gn" name="note" maxlength="280" placeholder="Thinking of you!">${esc(c.note || '')}</textarea></div>
     <p class="mute" style="margin:0">${c.spot?.product && S.cardsOn ? `You'll pay with Venmo or PayPal next. Then they get a real ${esc(c.spot.name)} gift card.` : S.payOn && kind === 'local' ? 'You\'ll pay with Venmo or PayPal next.' : 'Early version: no money changes hands yet. This is a promise you make good on.'}</p>
     ${c.group ? `<p class="mute" style="margin:0">Your circle sees it on their Home screen and can chip in. ${esc(c.to ? first(c.to) : 'They')} won't see it until you send it.</p>` : ''}
@@ -524,7 +627,7 @@ function render() {
   const g = S.open && S.gifts[S.open];
   // Keep what someone is typing when the screen redraws (new data arrives in the background).
   const typed = [...v.querySelectorAll('form[data-form] [name][data-dirty]')].map(e => ({f: e.form.dataset.form, n: e.name, def: e.defaultValue, val: e.value, focus: e === document.activeElement, a: e.selectionStart, b: e.selectionEnd}));
-  v.innerHTML = g ? vGift(g) : S.tab === 'circle' ? vCircle() : S.tab === 'shop' ? vShop() : S.tab === 'me' ? vMe() : S.tab === 'wallet' ? vWallet() : vHome();
+  v.innerHTML = g ? vGift(g) : S.tab === 'circle' ? vCircle() : S.tab === 'shop' ? vShop() : S.tab === 'me' ? vMe() : S.tab === 'wallet' ? vWallet() : S.tab === 'notes' ? vNotes() : vHome();
   for (const t of typed) {
     const e = v.querySelector(`form[data-form="${t.f}"] [name="${t.n}"]`);
     if (!e || e.defaultValue !== t.def) continue; // the app changed this field on purpose
@@ -604,13 +707,26 @@ async function uploadPhoto(file) {
   const url = sb.storage.from('avatars').getPublicUrl(path).data.publicUrl;
   if (await act(sb.from('profiles').update({avatar: url}).eq('id', S.uid), 'Looking good!')) removePhotoFile(old);
 }
-document.addEventListener('change', e => { if (e.target.id === 'photo') { uploadPhoto(e.target.files[0]); e.target.value = ''; } });
+document.addEventListener('change', e => {
+  if (e.target.id === 'photo') { uploadPhoto(e.target.files[0]); e.target.value = ''; }
+  if (e.target.id === 'gt' && S.compose) { keep(); render(); }
+});
 const go = tab => { S.open = null; if (location.hash === '#' + tab) { S.tab = tab; render(); } else location.hash = tab; };
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-act]'); if (!t) return;
   const a = t.dataset.act, id = t.dataset.id;
   if (a === 'sheetbg' && e.target !== t) return;
   if (a === 'claim') claim(id);
+  if (a === 'pushon') turnOnPush();
+  if (a === 'pushlater') { store('hb-push-later', '1'); render(); }
+  if (a === 'note') {
+    const n = S.notes.find(x => String(x.id) === id); if (!n) return;
+    if (n.kind === 'got' && n.gift && S.gifts[n.gift]) { S.open = n.gift; S.tab = 'home'; history.replaceState(null, '', '#home'); render(); scrollTo(0, 0); }
+    else if (n.kind === 'got') go('wallet');
+    else { go('shop'); pickFor(n.subject); scrollTo(0, 0); }
+  }
+  if (a === 'when') { keep(); S.compose.later = id === '1'; render(); }
+  if (a === 'unsched') { const g = S.gifts[id]; if (g && confirm(`Cancel the gift scheduled for ${first(g.to)}?`) && await act(sb.from('gifts').delete().eq('id', id))) { delete S.gifts[id]; flash('Scheduled gift cancelled.'); render(); } }
   if (a === 'unclaim') { const n = nextB(S.profiles[id]?.birthday); await act(sb.from('claims').delete().eq('target', id).eq('year', n.year).eq('by_user', S.uid)); }
   if (a === 'send') {
     if (t.dataset.kind) { S.compose = {to: id || S.shopFor || '', chain: t.dataset.chain || '', kind: t.dataset.kind}; render(); }
@@ -624,7 +740,7 @@ document.addEventListener('click', async e => {
   if (a === 'group') { keep(); S.compose.group = id === '1'; if (S.compose.group && !S.compose.goal) S.compose.goal = 60; render(); }
   if (a === 'chip') { const me = S.chips[id + '_' + S.uid]; S.compose = {mode: 'chip', pot: id, amount: me?.amount || 20, note: me?.note || ''}; render(); }
   if (a === 'unchip') { if (await act(sb.from('chips').delete().eq('pot', id).eq('user_id', S.uid), 'Your part was taken back.')) { S.compose = null; render(); } }
-  if (a === 'sendpot') { const p = S.pots[id], n = chipsOf(id).length, total = potTotal(id); if (p && await act(sb.rpc('send_pot', {p: id}))) flash(`Sent! ${first(p.to)} gets $${total} to spend at ${p.spot?.name || 'a local spot'}, from ${n} ${n === 1 ? 'person' : 'people'}.`); }
+  if (a === 'sendpot') { const p = S.pots[id], n = chipsOf(id).length, total = potTotal(id); if (p && await act(sb.rpc('send_pot', {p: id}))) pushNow(), flash(`Sent! ${first(p.to)} gets $${total} to spend at ${p.spot?.name || 'a local spot'}, from ${n} ${n === 1 ? 'person' : 'people'}.`); }
   if (a === 'cancelpot') { const p = S.pots[id]; if (p && confirm(`Cancel the group gift for ${first(p.to)}? Everyone's parts are removed.`)) await act(sb.from('pots').delete().eq('id', id), 'Group gift canceled.'); }
   if (a === 'stype') {
     const zi = document.querySelector('form[data-form=search] [name=zip]'); if (zi) S.zip = zi.value.trim();
@@ -721,12 +837,14 @@ document.addEventListener('submit', async e => {
       const id = uuid(), amount = c.kind === 'local' ? Math.round(+f.amount.value) : 0;
       if (c.spot?.product && !(amount >= c.spot.min && amount <= c.spot.max)) { flash(`${c.spot.name} gift cards are $${c.spot.min} to $${c.spot.max}.`); return; }
       const label = c.spot?.product ? `$${amount} ${c.spot.name} gift card` : c.kind === 'local' ? `$${amount} to spend at ${c.spot.name}` : c.kind === 'custom' ? f.label.value.trim() : '';
-      const r = await act(sb.from('gifts').insert({id, from_user: S.uid, to_user: to, kind: c.kind, label, note: f.note.value.trim(), amount, spot: c.kind === 'local' ? c.spot : null, chain: c.chain || (!c.group && waitingChain()?.[0].chain) || id}));
+      const later = !!(c.later && S.schedOn && c.to === to && birthdayAt(to)), at = later ? birthdayAt(to) : null;
+      const r = await act(sb.from('gifts').insert({id, from_user: S.uid, to_user: to, kind: c.kind, label, note: f.note.value.trim(), amount, spot: c.kind === 'local' ? c.spot : null, ...(at ? {deliver_at: at} : {}), chain: c.chain || (!c.group && waitingChain()?.[0].chain) || id}));
       if (!r) return;
       const n = nextB(S.profiles[to]?.birthday);
-      if (n && n.days <= 30 && !S.claims[to + '_' + n.year]) await act(sb.from('claims').insert({target: to, year: n.year, by_user: S.uid}));
+      if (n && (n.days <= 30 || later) && !S.claims[to + '_' + n.year]) await act(sb.from('claims').insert({target: to, year: n.year, by_user: S.uid}));
       S.compose = null; S.open = null;
-      flash(c.chain ? `Passed on to ${first(to)}. The chain grows.` : `${label || giftLabel({kind: c.kind})} is on its way to ${first(to)}.`);
+      flash(later ? `Scheduled for ${first(to)}'s birthday, ${dayLabel(at)}. You're all set.` : c.chain ? `Passed on to ${first(to)}. The chain grows.` : `${label || giftLabel({kind: c.kind})} is on its way to ${first(to)}.`);
+      if (!later) pushNow();
       if (S.payOn && amount > 0) setTimeout(() => openPay({kind: 'gift', id, amount, label}), 50);
     }
   } finally { if (btn) btn.disabled = false; render(); }

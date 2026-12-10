@@ -12,35 +12,9 @@ const env = name => String(process.env[name] || '').replace(/\s+/g, '');
 const hideKeys = t => String(t).replace(/"[^"]*"|'[^']*'/g, '[hidden]').replace(/sb_secret_\S*|sb_publishable_\S*|eyJ[\w.-]{20,}/g, '[hidden]');
 
 import { cardsOn, catalog, deliverCard, checkCards } from './_cards.js';
+import { db, signedInUser } from './_db.js';
 
 const PP = () => (process.env.PAYPAL_ENV === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com');
-
-async function signedInUser(req) {
-  const auth = req.headers.authorization || '';
-  if (!auth.startsWith('Bearer ')) return null;
-  const r = await fetch(`${process.env.SUPABASE_URL}/auth/v1/user`, {
-    headers: { apikey: process.env.SUPABASE_ANON_KEY, Authorization: auth },
-  });
-  return r.ok ? r.json() : null;
-}
-
-// Database calls as the server (bypasses row rules, so every check is done here).
-async function db(path, { method = 'GET', body, prefer } = {}) {
-  const key = env('SUPABASE_SERVICE_KEY');
-  const headers = { apikey: key, 'Content-Type': 'application/json', Prefer: prefer || 'return=representation' };
-  if (key.startsWith('eyJ')) headers.Authorization = `Bearer ${key}`; // older service_role keys
-  const r = await fetch(`${process.env.SUPABASE_URL}/rest/v1/${path}`, { method, headers, body: body && JSON.stringify(body) });
-  const data = await r.json().catch(() => null);
-  if (!r.ok) {
-    const msg = String(data?.message || data?.msg || '');
-    const why = /permission denied/i.test(msg) ? 'The server key works but has no table access yet. Run supabase/server-access.sql in Supabase.'
-      : r.status === 401 || r.status === 403 ? `Supabase rejected SUPABASE_SERVICE_KEY (${msg.slice(0, 60) || r.status}). In Vercel, use the Supabase secret key (sb_secret_...) or the service_role key, then redeploy.`
-      : r.status === 404 ? (path.startsWith('gift_cards') ? 'The gift card table is missing. Run supabase/gift-cards.sql in Supabase.' : 'A payments table is missing. Run supabase/payments.sql in Supabase.')
-      : `Database error ${r.status}: ${String(data?.message || '').slice(0, 120)}`;
-    throw Object.assign(new Error(why), { tell: true });
-  }
-  return data;
-}
 
 async function paypalToken() {
   const basic = Buffer.from(`${env('PAYPAL_CLIENT_ID')}:${env('PAYPAL_CLIENT_SECRET')}`).toString('base64');
@@ -196,8 +170,9 @@ export default async function handler(req, res) {
     // The recipient (or sender) asks again for a paid brand gift's card, e.g. after a hiccup.
     if (action === 'card') {
       if (!/^[0-9a-f-]{36}$/i.test(String(id))) return res.status(400).json({ error: 'Bad gift.' });
-      const [g] = await db(`gifts?id=eq.${id}&select=from_user,to_user`);
-      if (!g || (g.to_user !== user.id && g.from_user !== user.id)) return res.status(404).json({ error: 'Gift not found.' });
+      const [g] = await db(`gifts?id=eq.${id}&select=from_user,to_user,deliver_at`);
+      const early = g?.deliver_at && Date.parse(g.deliver_at) > Date.now(); // a scheduled gift stays a surprise until its day
+      if (!g || (g.from_user !== user.id && (g.to_user !== user.id || early))) return res.status(404).json({ error: 'Gift not found.' });
       const c = cardsOn() ? await deliverCard(db, id) : null;
       // Only the recipient ever gets the link.
       return res.status(200).json({ status: c?.status || 'none', link: g.to_user === user.id && c?.status === 'ready' ? c.link : undefined });

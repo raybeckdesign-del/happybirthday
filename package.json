@@ -2,6 +2,11 @@
   "name": "happybirthday",
   "private": true,
   "type": "module",
-  "description": "Happy Birthday: a pay-it-forward birthday app. Static page + two Vercel functions + Supabase.",
-  "engines": { "node": ">=20" }
+  "description": "Happy Birthday: a pay-it-forward birthday app. Static page + Vercel functions + Supabase.",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "web-push": "^3.6.7"
+  }
 }

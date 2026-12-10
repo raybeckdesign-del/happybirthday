@@ -42,7 +42,7 @@ async function paypalToken() {
     headers: { Authorization: `Basic ${basic}`, 'Content-Type': 'application/x-www-form-urlencoded' },
     body: 'grant_type=client_credentials',
   });
-  const j = await r.json();
+  const j = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(r.status === 401
     ? `PayPal rejected the app keys. Check PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET in Vercel come from the same ${process.env.PAYPAL_ENV === 'live' ? 'Live' : 'Sandbox'} app, then redeploy.`
     : `PayPal sign-in failed (${r.status}).`), { tell: true });
@@ -131,6 +131,7 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'Unknown action.' });
   } catch (e) {
     console.error('pay failed', e);
-    return res.status(500).json({ error: e.tell ? `Payment setup problem: ${e.message}` : 'Something went wrong with the payment. You were not charged; try again.' });
+    const detail = process.env.PAYPAL_ENV === 'live' ? '' : ` (${String(e?.message || e).slice(0, 160)})`; // practice mode only
+    return res.status(500).json({ error: e.tell ? `Payment setup problem: ${e.message}` : `Something went wrong with the payment. You were not charged; try again.${detail}` });
   }
 }

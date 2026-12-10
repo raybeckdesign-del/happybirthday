@@ -336,22 +336,21 @@ function vHome() {
   if (fresh.length) h += `<button class="card row" data-act="open" data-id="${esc(fresh[0].id)}" style="border:0;background:var(--sun);color:#1b1530;text-align:left;cursor:pointer;font:inherit">${giftIcon(28, '#1b1530')}
     <span style="flex:1"><b style="display:block;font-weight:600">${esc(names(givers(fresh[0])))} thought of you</b><span style="font-size:13px">${fresh.length > 1 ? `${fresh.length} gifts are waiting.` : 'A gift is waiting.'} Tap to open.</span></span></button>`;
   const turn = !fresh.length && waitingChain();
-  if (turn) h += `<div class="card stack" style="gap:12px;background:#e4deff;border:2px solid var(--vio)"><div><h2>Your turn to pass it on</h2><p style="margin:4px 0 0;font-size:14px">${esc(first(turn.at(-1).from))} sent you a gift. Send one to someone else.</p></div>${chainLine(turn, true)}<button class="btn" data-act="send" data-chain="${esc(turn[0].chain)}">Pass it on</button></div>`;
+  if (turn && onHome('turn')) h += turnCard(turn, true);
   const asks = Object.values(S.friends).filter(f => f.status === 'pending' && f.incoming);
-  if (asks.length) h += `<div class="card stack" style="gap:10px;background:#e4deff"><h2>Friend ${asks.length === 1 ? 'request' : 'requests'}</h2>${asks.map(f => `<div class="row" style="gap:8px"><div style="flex:1"><b style="display:block;font-weight:600">${esc(f.name)}</b><span class="mute" style="font-size:12px">${f.username ? '@' + esc(f.username) + ' · ' : ''}wants to be friends</span></div><button class="btn s" data-act="befriend" data-id="${esc(f.uid)}">Accept</button><button class="btn ghost s" data-act="unfriend" data-id="${esc(f.uid)}">Decline</button></div>`).join('')}</div>`;
+  if (asks.length && onHome('asks')) h += asksCard(asks, true);
   if (!circles.length && !friendIds().length) return h + `<div class="hero"><p class="tag" style="color:#e4deff">Start here</p><h2 style="font-size:22px">Your circle is empty</h2><p class="sub">Find friends by name, start a circle for your family or team, or join one with a code someone sent you.</p><a class="btn w" href="#circle" style="display:grid;place-items:center;text-decoration:none">Find friends or start a circle</a></div></div>`;
   if (nudge) h += `<div class="hero"><p class="tag" style="color:#e4deff">Nobody has this covered yet</p>
     <div class="row">${av(nudge.uid, 52)}<div><h2 style="font-size:22px">${esc(first(nudge.uid))}'s birthday</h2><p class="sub">${esc(when(nudge.n))} · ${nudge.circle === 'friends' ? 'Your friend' : esc(placeName(nudge.circle))}</p></div></div>
     <div class="two"><button class="btn w" data-act="claim" data-id="${esc(nudge.uid)}">I've got this one</button><button class="btn o" data-act="shopfor" data-id="${esc(nudge.uid)}">Send something</button></div></div>`;
   const pots = S.potsOff ? [] : openPots();
-  if (pots.length) h += `<div class="stack" style="gap:10px"><h2>Group gifts</h2>${pots.map(vPot).join('')}</div>`;
+  if (pots.length && onHome('pots')) h += potsCard(pots, true);
   if (S.areaOn && !S.profiles[S.uid]?.area) h += `<a href="#me" class="card row" style="text-decoration:none;color:inherit;background:#fff1d1"><span style="flex:1"><b style="display:block;font-weight:600">Add your city or zip code</b><span style="font-size:13px">So friends can find gift spots near you.</span></span><span aria-hidden="true" style="font-size:20px">›</span></a>`;
   const owe = S.payOn ? toPay() : [];
   const sch = scheduled();
-  if (sch.length) h += `<div class="card stack" style="gap:10px"><h2>Scheduled</h2>${sch.map(g => `<div class="row" style="gap:8px"><span style="flex:1;font-size:14px">${esc(giftLabel(g))} for <b style="font-weight:600">${esc(first(g.to))}</b><br><span class="mute" style="font-size:12px">Arrives ${esc(dayLabel(g.due))}${g.paid ? ' · Paid ✓' : ''}</span></span>${g.paid ? '' : `<button class="btn ghost s" data-act="unsched" data-id="${esc(g.id)}">Cancel</button>`}</div>`).join('')}</div>`;
+  if (sch.length && onHome('sched')) h += schedCard(sch, true);
   if (S.push === 'off' && !store('hb-push-later')) h += `<div class="card row" style="gap:12px;background:#e4deff"><span style="flex:1;font-size:14px"><b style="display:block;font-weight:600">Never miss a birthday</b>Get a notification when someone in your circle gets a gift.</span><span class="stack" style="gap:6px"><button class="btn s" data-act="pushon">Turn on</button><button class="btn ghost s" data-act="pushlater">Not now</button></span></div>`;
-  const hid = (store('hb-topay-hidden') || '').split(',');
-  if (owe.some(o => !hid.includes(o.kind + ':' + o.id))) h += toPayCard(owe, true);
+  if (owe.length && onHome('topay')) h += toPayCard(owe, true);
   h += `<div><h2 style="margin-bottom:4px">Coming up</h2>${ps.length ? `<div class="list">${ps.slice(0, 8).map(rowP).join('')}</div>` : `<p class="mute">No one yet. <a href="#circle">Find friends</a></p>`}</div>`;
   return h + `</div>`;
 }
@@ -456,8 +455,32 @@ function vWallet() {
 /* ---------- paying with Venmo or PayPal ---------- */
 function giftPaid(g) { if (!S.payOn) return false; if (g.pot) { const cs = chipsOf(g.pot); return cs.length > 0 && cs.every(c => c.paid); } return g.paid && g.amount > 0; }
 // The To pay list. On Home it has an ✕ that moves it to your profile until something new needs paying.
+/* ---------- Home cards with an ✕: hiding one moves it to your profile until something new shows up ---------- */
+const HIDE_KEY = k => k === 'topay' ? 'hb-topay-hidden' : 'hb-hide-' + k;
+function homeIds(k) {
+  if (k === 'topay') return S.payOn ? toPay().map(o => o.kind + ':' + o.id) : [];
+  if (k === 'sched') return scheduled().map(g => g.id);
+  if (k === 'pots') return S.potsOff ? [] : openPots().map(p => p.id);
+  if (k === 'asks') return Object.values(S.friends).filter(f => f.status === 'pending' && f.incoming).map(f => f.uid);
+  if (k === 'turn') { const t = waitingChain(); return t ? [t.at(-1).id] : []; }
+  return [];
+}
+const onHome = k => { const hid = (store(HIDE_KEY(k)) || '').split(','); return homeIds(k).some(id => !hid.includes(id)); };
+const xBtn = (k, color) => `<button data-act="hidecard" data-id="${k}" aria-label="Hide from Home. It stays in your profile." title="Hide (it stays in your profile)" style="all:unset;cursor:pointer;position:absolute;top:10px;right:10px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:${color || 'var(--ink)'};font-size:18px">✕</button>`;
+function turnCard(turn, closable) {
+  return `<div class="card stack" style="gap:12px;background:#e4deff;border:2px solid var(--vio);position:relative">${closable ? xBtn('turn') : ''}<div><h2 style="padding-right:30px">Your turn to pass it on</h2><p style="margin:4px 0 0;font-size:14px">${esc(first(turn.at(-1).from))} sent you a gift. Send one to someone else.</p></div>${chainLine(turn, true)}<button class="btn" data-act="send" data-chain="${esc(turn[0].chain)}">Pass it on</button></div>`;
+}
+function asksCard(asks, closable) {
+  return `<div class="card stack" style="gap:10px;background:#e4deff;position:relative">${closable ? xBtn('asks') : ''}<h2 style="padding-right:30px">Friend ${asks.length === 1 ? 'request' : 'requests'}</h2>${asks.map(f => `<div class="row" style="gap:8px"><div style="flex:1"><b style="display:block;font-weight:600">${esc(f.name)}</b><span class="mute" style="font-size:12px">${f.username ? '@' + esc(f.username) + ' · ' : ''}wants to be friends</span></div><button class="btn s" data-act="befriend" data-id="${esc(f.uid)}">Accept</button><button class="btn ghost s" data-act="unfriend" data-id="${esc(f.uid)}">Decline</button></div>`).join('')}</div>`;
+}
+function potsCard(pots, closable) {
+  return `<div class="stack" style="gap:10px;position:relative">${closable ? xBtn('pots').replace('top:10px;right:10px', 'top:-4px;right:4px') : ''}<h2 style="padding-right:30px">Group gifts</h2>${pots.map(vPot).join('')}</div>`;
+}
+function schedCard(sch, closable) {
+  return `<div class="card stack" style="gap:10px;position:relative">${closable ? xBtn('sched') : ''}<h2 style="padding-right:30px">Scheduled</h2>${sch.map(g => `<div class="row" style="gap:8px"><span style="flex:1;font-size:14px">${esc(giftLabel(g))} for <b style="font-weight:600">${esc(first(g.to))}</b><br><span class="mute" style="font-size:12px">Arrives ${esc(dayLabel(g.due))}${g.paid ? ' · Paid ✓' : ''}</span></span>${g.paid ? '' : `<button class="btn ghost s" data-act="unsched" data-id="${esc(g.id)}">Cancel</button>`}</div>`).join('')}</div>`;
+}
 function toPayCard(owe, closable) {
-  return `<div class="card stack" style="gap:10px;background:#e6f7ee;color:#0e5a34;position:relative"><h2 style="color:var(--ink)">To pay</h2>${closable ? `<button data-act="hidepay" aria-label="Hide from Home. It stays in your profile." title="Hide (it stays in your profile)" style="all:unset;cursor:pointer;position:absolute;top:10px;right:10px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:#0e5a34;font-size:18px">✕</button>` : ''}${owe.map(o => `<div class="row" style="gap:8px"><span style="flex:1;font-size:14px">${esc(o.label)}</span><button class="btn s" data-act="pay" data-kind="${o.kind}" data-id="${esc(o.id)}">Pay $${o.amount}</button></div>`).join('')}</div>`;
+  return `<div class="card stack" style="gap:10px;background:#e6f7ee;color:#0e5a34;position:relative"><h2 style="color:var(--ink);padding-right:30px">To pay</h2>${closable ? xBtn('topay', '#0e5a34') : ''}${owe.map(o => `<div class="row" style="gap:8px"><span style="flex:1;font-size:14px">${esc(o.label)}</span><button class="btn s" data-act="pay" data-kind="${o.kind}" data-id="${esc(o.id)}">Pay $${o.amount}</button></div>`).join('')}</div>`;
 }
 function toPay() {
   const out = [];
@@ -566,6 +589,12 @@ function vShop() {
   ${!S.cardsOn && !S.q ? `<div class="stack" style="gap:10px"><h2>Featured brands</h2><div class="brands">${BRANDS.map((b, i) => `<div class="brand" style="background:${b[2]}"><h2>${esc(b[0])}</h2><p>${esc(b[1])}</p><button class="btn dark s" style="align-self:flex-start" data-act="brand" data-id="${i}">${who ? 'Send to ' + esc(first(who)) : 'Send a gift'}</button></div>`).join('')}</div></div>` : ''}
   </div>`;
 }
+// Everything Home shows in cards also lives here, so hiding it from Home loses nothing.
+function meCards() {
+  const turn = waitingChain(), asks = Object.values(S.friends).filter(f => f.status === 'pending' && f.incoming);
+  const pots = S.potsOff ? [] : openPots(), sch = scheduled(), owe = S.payOn ? toPay() : [];
+  return (owe.length ? toPayCard(owe, false) : '') + (sch.length ? schedCard(sch, false) : '') + (turn ? turnCard(turn, false) : '') + (asks.length ? asksCard(asks, false) : '') + (pots.length ? potsCard(pots, false) : '');
+}
 function vMe() {
   const sent = Object.values(S.gifts).filter(g => g.from === S.uid), got = Object.values(S.gifts).filter(g => g.to === S.uid);
   const reached = new Set(sent.map(g => g.to)).size;
@@ -573,7 +602,7 @@ function vMe() {
   <div class="row">${S.photoOn ? `<label for="photo" style="cursor:pointer;position:relative" title="Change your photo">${av(S.uid, 72)}<span aria-hidden="true" style="position:absolute;right:-2px;bottom:-2px;width:26px;height:26px;border-radius:50%;background:var(--vio);color:#fff;display:grid;place-items:center;font-size:15px;border:2px solid #fff">+</span></label><input id="photo" type="file" accept="image/*" hidden>` : av(S.uid, 64)}<div><h1>${esc(S.profiles[S.uid].name)}</h1><p class="mute" style="margin:0">${S.profiles[S.uid].username ? '@' + esc(S.profiles[S.uid].username) + ' · ' : ''}${esc(S.email)}</p></div></div>
   <div class="two"><div class="card"><h2 style="font-size:30px">${reached}</h2><p class="mute" style="margin:0">${reached === 1 ? 'person' : 'people'} you've remembered</p></div><div class="card"><h2 style="font-size:30px">${got.length}</h2><p class="mute" style="margin:0">${got.length === 1 ? 'gift' : 'gifts'} you've received</p></div></div>
   ${S.photoOn ? `<div class="row" style="gap:8px"><label for="photo" class="btn line s" style="border-color:#c9c1e6;color:var(--ink);cursor:pointer;display:inline-grid;place-items:center">${photo(S.uid) ? 'Change photo' : 'Add a photo'}</label>${photo(S.uid) ? `<button class="btn ghost s" data-act="nophoto">Remove photo</button>` : ''}</div>` : ''}
-  ${S.payOn && toPay().length ? toPayCard(toPay(), false) : ''}
+  ${meCards()}
   <h2>Your details</h2>${profileForm(S.profiles[S.uid], false)}
   ${S.pp?.live ? '' : `<div class="card stack" style="gap:10px"><h2>Payment setup</h2><p class="mute" style="margin:0">Tests the Venmo/PayPal settings and shows which one needs fixing. Keys are never shown.</p>
     <button class="btn line s" style="align-self:flex-start" data-act="paycheck">Check payment setup</button>
@@ -746,7 +775,7 @@ document.addEventListener('click', async e => {
   if (a === 'sheetbg' && e.target !== t) return;
   if (a === 'claim') claim(id);
   if (a === 'pushon') turnOnPush();
-  if (a === 'hidepay') { store('hb-topay-hidden', toPay().map(o => o.kind + ':' + o.id).join(',')); flash('Moved to your profile. Tap your photo to see it.'); render(); }
+  if (a === 'hidecard' && homeIds(id).length) { store(HIDE_KEY(id), homeIds(id).join(',')); flash('Moved to your profile. Tap your photo to see it.'); render(); }
   if (a === 'pushlater') { store('hb-push-later', '1'); render(); }
   if (a === 'note') {
     const n = S.notes.find(x => String(x.id) === id); if (!n) return;

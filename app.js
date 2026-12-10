@@ -520,9 +520,18 @@ function render() {
   if (!me?.name) { v.innerHTML = vOnboard(); return; }
   $('nav').hidden = false;
   const g = S.open && S.gifts[S.open];
+  // Keep what someone is typing when the screen redraws (new data arrives in the background).
+  const typed = [...v.querySelectorAll('form[data-form] [name][data-dirty]')].map(e => ({f: e.form.dataset.form, n: e.name, def: e.defaultValue, val: e.value, focus: e === document.activeElement, a: e.selectionStart, b: e.selectionEnd}));
   v.innerHTML = g ? vGift(g) : S.tab === 'circle' ? vCircle() : S.tab === 'shop' ? vShop() : S.tab === 'me' ? vMe() : S.tab === 'wallet' ? vWallet() : vHome();
+  for (const t of typed) {
+    const e = v.querySelector(`form[data-form="${t.f}"] [name="${t.n}"]`);
+    if (!e || e.defaultValue !== t.def) continue; // the app changed this field on purpose
+    e.value = t.val; e.dataset.dirty = '1';
+    if (t.focus) { e.focus(); try { e.setSelectionRange(t.a, t.b); } catch (_) {} }
+  }
   $('#sheet').innerHTML = vSheet();
 }
+document.addEventListener('input', e => { if (e.target.closest?.('#view form[data-form]') && e.target.name) e.target.dataset.dirty = '1'; });
 
 /* ---------- actions ---------- */
 async function claim(uid) {

@@ -341,7 +341,8 @@ function vHome() {
   const sch = scheduled();
   if (sch.length) h += `<div class="card stack" style="gap:10px"><h2>Scheduled</h2>${sch.map(g => `<div class="row" style="gap:8px"><span style="flex:1;font-size:14px">${esc(giftLabel(g))} for <b style="font-weight:600">${esc(first(g.to))}</b><br><span class="mute" style="font-size:12px">Arrives ${esc(dayLabel(g.due))}${g.paid ? ' · Paid ✓' : ''}</span></span>${g.paid ? '' : `<button class="btn ghost s" data-act="unsched" data-id="${esc(g.id)}">Cancel</button>`}</div>`).join('')}</div>`;
   if (S.push === 'off' && !store('hb-push-later')) h += `<div class="card row" style="gap:12px;background:#e4deff"><span style="flex:1;font-size:14px"><b style="display:block;font-weight:600">Never miss a birthday</b>Get a notification when someone in your circle gets a gift.</span><span class="stack" style="gap:6px"><button class="btn s" data-act="pushon">Turn on</button><button class="btn ghost s" data-act="pushlater">Not now</button></span></div>`;
-  if (owe.length) h += `<div class="card stack" style="gap:10px;background:#e6f7ee;color:#0e5a34"><h2 style="color:var(--ink)">To pay</h2>${owe.map(o => `<div class="row" style="gap:8px"><span style="flex:1;font-size:14px">${esc(o.label)}</span><button class="btn s" data-act="pay" data-kind="${o.kind}" data-id="${esc(o.id)}">Pay $${o.amount}</button></div>`).join('')}</div>`;
+  const hid = (store('hb-topay-hidden') || '').split(',');
+  if (owe.some(o => !hid.includes(o.kind + ':' + o.id))) h += toPayCard(owe, true);
   h += `<div><h2 style="margin-bottom:4px">Coming up</h2>${ps.length ? `<div class="list">${ps.slice(0, 8).map(rowP).join('')}</div>` : `<p class="mute">No one yet. <a href="#circle">Find friends</a></p>`}</div>`;
   return h + `</div>`;
 }
@@ -445,6 +446,10 @@ function vWallet() {
 }
 /* ---------- paying with Venmo or PayPal ---------- */
 function giftPaid(g) { if (!S.payOn) return false; if (g.pot) { const cs = chipsOf(g.pot); return cs.length > 0 && cs.every(c => c.paid); } return g.paid && g.amount > 0; }
+// The To pay list. On Home it has an ✕ that moves it to your profile until something new needs paying.
+function toPayCard(owe, closable) {
+  return `<div class="card stack" style="gap:10px;background:#e6f7ee;color:#0e5a34;position:relative"><h2 style="color:var(--ink)">To pay</h2>${closable ? `<button data-act="hidepay" aria-label="Hide from Home. It stays in your profile." title="Hide (it stays in your profile)" style="all:unset;cursor:pointer;position:absolute;top:10px;right:10px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:#0e5a34;font-size:18px">✕</button>` : ''}${owe.map(o => `<div class="row" style="gap:8px"><span style="flex:1;font-size:14px">${esc(o.label)}</span><button class="btn s" data-act="pay" data-kind="${o.kind}" data-id="${esc(o.id)}">Pay $${o.amount}</button></div>`).join('')}</div>`;
+}
 function toPay() {
   const out = [];
   for (const g of Object.values(S.gifts)) if (g.from === S.uid && !g.pot && g.amount > 0 && !g.paid) out.push({kind: 'gift', id: g.id, amount: g.amount, label: `${g.label} for ${first(g.to)}`});
@@ -558,6 +563,7 @@ function vMe() {
   <div class="row">${S.photoOn ? `<label for="photo" style="cursor:pointer;position:relative" title="Change your photo">${av(S.uid, 72)}<span aria-hidden="true" style="position:absolute;right:-2px;bottom:-2px;width:26px;height:26px;border-radius:50%;background:var(--vio);color:#fff;display:grid;place-items:center;font-size:15px;border:2px solid #fff">+</span></label><input id="photo" type="file" accept="image/*" hidden>` : av(S.uid, 64)}<div><h1>${esc(S.profiles[S.uid].name)}</h1><p class="mute" style="margin:0">${S.profiles[S.uid].username ? '@' + esc(S.profiles[S.uid].username) + ' · ' : ''}${esc(S.email)}</p></div></div>
   <div class="two"><div class="card"><h2 style="font-size:30px">${reached}</h2><p class="mute" style="margin:0">${reached === 1 ? 'person' : 'people'} you've remembered</p></div><div class="card"><h2 style="font-size:30px">${got.length}</h2><p class="mute" style="margin:0">${got.length === 1 ? 'gift' : 'gifts'} you've received</p></div></div>
   ${S.photoOn ? `<div class="row" style="gap:8px"><label for="photo" class="btn line s" style="border-color:#c9c1e6;color:var(--ink);cursor:pointer;display:inline-grid;place-items:center">${photo(S.uid) ? 'Change photo' : 'Add a photo'}</label>${photo(S.uid) ? `<button class="btn ghost s" data-act="nophoto">Remove photo</button>` : ''}</div>` : ''}
+  ${S.payOn && toPay().length ? toPayCard(toPay(), false) : ''}
   <h2>Your details</h2>${profileForm(S.profiles[S.uid], false)}
   ${S.pp?.live ? '' : `<div class="card stack" style="gap:10px"><h2>Payment setup</h2><p class="mute" style="margin:0">Tests the Venmo/PayPal settings and shows which one needs fixing. Keys are never shown.</p>
     <button class="btn line s" style="align-self:flex-start" data-act="paycheck">Check payment setup</button>
@@ -718,6 +724,7 @@ document.addEventListener('click', async e => {
   if (a === 'sheetbg' && e.target !== t) return;
   if (a === 'claim') claim(id);
   if (a === 'pushon') turnOnPush();
+  if (a === 'hidepay') { store('hb-topay-hidden', toPay().map(o => o.kind + ':' + o.id).join(',')); flash('Moved to your profile. Tap your photo to see it.'); render(); }
   if (a === 'pushlater') { store('hb-push-later', '1'); render(); }
   if (a === 'note') {
     const n = S.notes.find(x => String(x.id) === id); if (!n) return;

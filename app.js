@@ -15,7 +15,7 @@ const BRANDS = [
 ];
 const SPOT_TYPES = [['any','Anything'],['coffee','Coffee'],['food','Food'],['drinks','Drinks'],['bakery','Bakery'],['flowers','Flowers'],['shop','Gifts']];
 const AMOUNTS = [5, 10, 20, 25, 50];
-const TABS = ['home', 'circle', 'chains', 'shop', 'me', 'wallet'];
+const TABS = ['home', 'circle', 'shop', 'me', 'wallet'];
 const GOALS = [30, 50, 60, 100, 150];
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (_) { return null; } };
 
@@ -77,7 +77,7 @@ function allChains() {
   return out.filter(c => c.some(g => g.from === S.uid || g.to === S.uid));
 }
 const waitingChain = () => allChains().find(c => c.at(-1).to === S.uid);
-const shortDate = t => { const d = new Date(t); return `${MON[d.getMonth()]} ${d.getDate()}`; };
+
 function chainLine(gs, next) {
   if (!gs.length) return '';
   const ids = [gs[0].from, ...gs.map(g => g.to)];
@@ -213,10 +213,7 @@ function vOnboard() {
   <p class="mute" style="margin:0;font-size:15px">Tell your circle who you are and when to celebrate you.</p>${profileForm({}, true)}</div>`;
 }
 function header() {
-  const n = Object.values(S.gifts).filter(g => g.to === S.uid).length;
-  return `<div class="row" style="justify-content:space-between"><div class="row" style="gap:10px">${logo()}<h1 style="font-size:24px;white-space:nowrap">Happy Birthday</h1></div>
-  <div class="row" style="gap:10px"><a href="#wallet" aria-label="My gifts${n ? ', ' + n : ''}" style="position:relative;width:44px;height:44px;border-radius:50%;background:var(--soft);display:grid;place-items:center;text-decoration:none">${giftIcon(22, '#5b3df5')}${n ? `<span aria-hidden="true" style="position:absolute;top:-2px;right:-2px;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;background:var(--vio);color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center">${n}</span>` : ''}</a>
-  <a href="#me" aria-label="Your profile" style="text-decoration:none">${av(S.uid, 44)}</a></div></div>`;
+  return `<div class="row" style="justify-content:space-between"><div class="row" style="gap:10px">${logo()}<h1 style="font-size:24px;white-space:nowrap">Happy Birthday</h1></div><a href="#me" aria-label="Your profile" style="text-decoration:none">${av(S.uid, 44)}</a></div>`;
 }
 function vHome() {
   const ps = people(), circles = myCircles();
@@ -226,6 +223,8 @@ function vHome() {
   if (!S.friendsOff) h += `<div class="stack" style="gap:10px">${findForm(true)}${foundList()}</div>`;
   if (fresh.length) h += `<button class="card row" data-act="open" data-id="${esc(fresh[0].id)}" style="border:0;background:var(--sun);color:#1b1530;text-align:left;cursor:pointer;font:inherit">${giftIcon(28, '#1b1530')}
     <span style="flex:1"><b style="display:block;font-weight:600">${esc(names(givers(fresh[0])))} thought of you</b><span style="font-size:13px">${fresh.length > 1 ? `${fresh.length} gifts are waiting.` : 'A gift is waiting.'} Tap to open.</span></span></button>`;
+  const turn = !fresh.length && waitingChain();
+  if (turn) h += `<div class="card stack" style="gap:12px;background:#e4deff;border:2px solid var(--vio)"><div><h2>Your turn to pass it on</h2><p style="margin:4px 0 0;font-size:14px">${esc(first(turn.at(-1).from))} sent you a gift. Send one to someone else.</p></div>${chainLine(turn, true)}<button class="btn" data-act="send" data-chain="${esc(turn[0].chain)}">Pass it on</button></div>`;
   const asks = Object.values(S.friends).filter(f => f.status === 'pending' && f.incoming);
   if (asks.length) h += `<div class="card stack" style="gap:10px;background:#e4deff"><h2>Friend ${asks.length === 1 ? 'request' : 'requests'}</h2>${asks.map(f => `<div class="row" style="gap:8px"><div style="flex:1"><b style="display:block;font-weight:600">${esc(f.name)}</b><span class="mute" style="font-size:12px">${f.username ? '@' + esc(f.username) + ' · ' : ''}wants to be friends</span></div><button class="btn s" data-act="befriend" data-id="${esc(f.uid)}">Accept</button><button class="btn ghost s" data-act="unfriend" data-id="${esc(f.uid)}">Decline</button></div>`).join('')}</div>`;
   if (!circles.length && !friendIds().length) return h + `<div class="hero"><p class="tag" style="color:#e4deff">Start here</p><h2 style="font-size:22px">Your circle is empty</h2><p class="sub">Find friends by name, start a circle for your family or team, or join one with a code someone sent you.</p><a class="btn w" href="#circle" style="display:grid;place-items:center;text-decoration:none">Find friends or start a circle</a></div></div>`;
@@ -248,7 +247,7 @@ function rowP(p) {
 }
 function vGift(g) {
   const from = givers(g), cs = g.pot ? chipsOf(g.pot) : [], mine = g.to === S.uid;
-  const others = people().filter(p => !from.includes(p.uid)), gs = chainOf(g.chain), next = others.find(p => !p.claim) || others[0];
+  const others = people().filter(p => !from.includes(p.uid)), gs = allChains().find(c => c.includes(g)) || chainOf(g.chain), next = others.find(p => !p.claim) || others[0];
   let h = `<div class="stack"><button class="btn line s" style="align-self:flex-start;border-color:#c9c1e6;color:var(--ink)" data-act="close">Back</button>
   <div class="card" style="background:#ffe3de;border-radius:24px;padding:22px;display:flex;flex-direction:column;gap:10px"><p class="tag" style="color:#6b2a20">From ${esc(from.length > 1 ? names(from) : nm(g.from))}</p><h1 style="font-size:26px">${esc(giftLabel(g))}</h1>${g.note ? `<p style="margin:0;font-size:15px;line-height:1.45">“${esc(g.note)}”</p>` : ''}
   ${g.spot?.address ? `<p style="margin:0;font-size:13px">Spend it at ${esc(g.spot.name)}, ${esc(g.spot.address)}</p>` : ''}
@@ -259,7 +258,7 @@ function vGift(g) {
   if (!g.thanked) return h + `<button class="btn dark" data-act="thank" data-id="${esc(g.id)}">Say thank you to ${esc(names(from))}</button></div>`;
   h += `<div style="border-radius:24px;border:1.5px solid var(--vio);padding:20px;display:flex;flex-direction:column;gap:14px"><p class="mute" style="margin:0;font-size:13px">Thanks sent. This gift is part of a chain:</p>${chainLine(gs, !!next)}`;
   if (next) h += `<h2 style="font-size:20px">Pass it on?</h2><p class="mute" style="margin:0;font-size:14px">${next.claim ? `Think of ${esc(first(next.uid))}, whose birthday is ${esc(when(next.n))}.` : `${esc(first(next.uid))}'s birthday is ${esc(when(next.n))}, and nobody in your ${esc(placeName(next.circle))} has it covered yet.`}</p>
-    <button class="btn" data-act="send" data-id="${esc(next.uid)}" data-chain="${esc(g.chain)}">Pass it on to ${esc(first(next.uid))}</button>`;
+    <button class="btn" data-act="send" data-id="${esc(next.uid)}" data-chain="${esc(gs[0]?.chain || g.chain)}">Pass it on to ${esc(first(next.uid))}</button>`;
   else h += `<p class="mute" style="margin:0">Invite more people to your circle to pass it on.</p>`;
   return h + `<button class="btn ghost" data-act="close">Maybe later, and that's okay</button></div></div>`;
 }
@@ -323,10 +322,6 @@ function vPot(p) {
       ${p.by === S.uid ? `<button class="btn dark s" data-act="sendpot" data-id="${esc(p.id)}"${total ? '' : ' disabled'}>${full ? `It's full! Send to ${esc(first(p.to))}` : `Send to ${esc(first(p.to))} now`}</button>${cs.some(c => c.paid) ? '' : `<button class="btn ghost s" data-act="cancelpot" data-id="${esc(p.id)}">Cancel</button>`}` : `<span style="font-size:12px">Started by ${esc(first(p.by))}</span>`}
     </div></div>`;
 }
-function myGiftsLink() {
-  const n = Object.values(S.gifts).filter(g => g.to === S.uid).length;
-  return `<a href="#wallet" class="card row" style="text-decoration:none;color:inherit">${giftIcon(26, '#5b3df5')}<span style="flex:1"><b style="display:block;font-weight:600">My gifts</b><span class="mute" style="font-size:13px">${n ? `${n} ${n === 1 ? 'gift card' : 'gift cards'} from people who remembered you` : 'Gift cards people send you show up here'}</span></span><span aria-hidden="true" style="font-size:20px;color:var(--mute)">›</span></a>`;
-}
 function giftCard(g) {
   const from = givers(g), money = g.amount > 0;
   return `<button data-act="open" data-id="${esc(g.id)}" style="all:unset;cursor:pointer;display:flex;flex-direction:column;gap:14px;border-radius:22px;padding:20px;color:#fff;background:linear-gradient(135deg,#5b3df5,#8b5cf6 60%,#f472b6);box-shadow:0 8px 24px rgba(91,61,245,.25)">
@@ -337,7 +332,7 @@ function giftCard(g) {
 }
 function vWallet() {
   const gs = Object.values(S.gifts).filter(g => g.to === S.uid).sort((a, b) => b.at - a.at);
-  return `<div class="stack"><button class="btn line s" style="align-self:flex-start;border-color:#c9c1e6;color:var(--ink)" data-act="home">Back</button><h1>My gifts</h1>
+  return `<div class="stack"><h1>My gifts</h1>
   <p class="mute" style="margin:0;font-size:14px">Gift cards from people who remembered you. Tap one to see the notes and say thanks.</p>
   ${gs.length ? gs.map(giftCard).join('') : `<div class="card" style="background:#e4deff"><h2>Nothing here yet</h2><p style="margin:6px 0 0;font-size:14px">When someone in your circle sends you something, it shows up here as a gift card.</p></div>`}
   <p class="mute">Early version: these are promises with a gift code, not spendable cards yet. Soon, money gifts will become real cards you can add to Apple Pay or Google Pay and use only at that place.</p></div>`;
@@ -395,21 +390,6 @@ async function openPay(o) {
   const pp = make(P.FUNDING.PAYPAL); if (pp.isEligible()) pp.render('#pp-paypal');
   const cd = make(P.FUNDING.CARD); if (cd.isEligible()) cd.render('#pp-card');
 }
-function vChains() {
-  const chains = allChains().sort((a, b) => (b.at(-1).to === S.uid) - (a.at(-1).to === S.uid) || b.at(-1).at - a.at(-1).at);
-  let h = `<div class="stack"><h1>Chains</h1><p class="mute" style="margin:0;font-size:14px">When someone sends you a gift, you send one to someone else. That's a chain. Here's how far yours have gone.</p>`;
-  if (!chains.length) return h + `<div class="card"><h2>No chains yet</h2><p class="mute" style="margin:6px 0 0;font-size:14px">Send someone a gift and your first chain starts.</p></div></div>`;
-  return h + chains.map(c => {
-    const last = c.at(-1), mine = last.to === S.uid, n = c.length;
-    const start = c[0].from === S.uid ? 'You started it' : `${esc(first(c[0].from))} started it`;
-    return `<div class="card" style="display:flex;flex-direction:column;gap:12px;${mine ? 'background:#e4deff;border:2px solid var(--vio)' : ''}">
-    ${mine ? `<p style="margin:0;font-weight:700;font-size:16px;color:var(--vio)">Your turn</p>` : ''}
-    ${chainLine(c, mine)}
-    <p style="margin:0;font-size:14px">${mine ? `${esc(first(last.from))} sent you a gift. Send one to someone else to keep it going.`
-      : `${last.from === S.uid ? 'You' : esc(first(last.from))} sent ${last.to === S.uid ? 'you' : esc(first(last.to))} a gift on ${esc(shortDate(last.at))}. Now it's ${esc(first(last.to))}'s turn.`}</p>
-    <p class="mute" style="margin:0;font-size:12px">${n} ${n === 1 ? 'gift' : 'gifts'} so far · ${start} on ${esc(shortDate(c[0].at))}</p>
-    ${mine ? `<button class="btn" data-act="send" data-chain="${esc(c[0].chain)}">Pass it on</button>` : ''}</div>`; }).join('') + `</div>`;
-}
 function vShop() {
   const ps = people(), who = S.shopFor && S.profiles[S.shopFor] ? S.shopFor : '';
   let res = '';
@@ -434,7 +414,6 @@ function vMe() {
   <div class="row">${S.photoOn ? `<label for="photo" style="cursor:pointer;position:relative" title="Change your photo">${av(S.uid, 72)}<span aria-hidden="true" style="position:absolute;right:-2px;bottom:-2px;width:26px;height:26px;border-radius:50%;background:var(--vio);color:#fff;display:grid;place-items:center;font-size:15px;border:2px solid #fff">+</span></label><input id="photo" type="file" accept="image/*" hidden>` : av(S.uid, 64)}<div><h1>${esc(S.profiles[S.uid].name)}</h1><p class="mute" style="margin:0">${S.profiles[S.uid].username ? '@' + esc(S.profiles[S.uid].username) + ' · ' : ''}${esc(S.email)}</p></div></div>
   <div class="two"><div class="card"><h2 style="font-size:30px">${reached}</h2><p class="mute" style="margin:0">${reached === 1 ? 'person' : 'people'} you've remembered</p></div><div class="card"><h2 style="font-size:30px">${got.length}</h2><p class="mute" style="margin:0">${got.length === 1 ? 'gift' : 'gifts'} you've received</p></div></div>
   ${S.photoOn ? `<div class="row" style="gap:8px"><label for="photo" class="btn line s" style="border-color:#c9c1e6;color:var(--ink);cursor:pointer;display:inline-grid;place-items:center">${photo(S.uid) ? 'Change photo' : 'Add a photo'}</label>${photo(S.uid) ? `<button class="btn ghost s" data-act="nophoto">Remove photo</button>` : ''}</div>` : ''}
-  ${myGiftsLink()}
   <h2>Your details</h2>${profileForm(S.profiles[S.uid], false)}
   ${S.pp?.live ? '' : `<div class="card stack" style="gap:10px"><h2>Payment setup</h2><p class="mute" style="margin:0">Tests the Venmo/PayPal settings and shows which one needs fixing. Keys are never shown.</p>
     <button class="btn line s" style="align-self:flex-start" data-act="paycheck">Check payment setup</button>
@@ -479,7 +458,7 @@ function vSheet() {
     <button class="btn">${c.chain ? 'Pass it on' : c.group ? 'Start group gift' : 'Send'}</button></form></div>`;
 }
 function render() {
-  const navTab = S.open ? 'home' : S.tab === 'me' || S.tab === 'wallet' ? '' : S.tab;
+  const navTab = S.open ? 'home' : S.tab === 'me' ? '' : S.tab;
   document.querySelectorAll('nav a').forEach(a => { if (a.dataset.tab === navTab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   const v = $('#view');
   $('nav').hidden = true;
@@ -491,7 +470,7 @@ function render() {
   if (!me?.name) { v.innerHTML = vOnboard(); return; }
   $('nav').hidden = false;
   const g = S.open && S.gifts[S.open];
-  v.innerHTML = g ? vGift(g) : S.tab === 'circle' ? vCircle() : S.tab === 'chains' ? vChains() : S.tab === 'shop' ? vShop() : S.tab === 'me' ? vMe() : S.tab === 'wallet' ? vWallet() : vHome();
+  v.innerHTML = g ? vGift(g) : S.tab === 'circle' ? vCircle() : S.tab === 'shop' ? vShop() : S.tab === 'me' ? vMe() : S.tab === 'wallet' ? vWallet() : vHome();
   $('#sheet').innerHTML = vSheet();
 }
 

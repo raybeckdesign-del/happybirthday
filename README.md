@@ -69,7 +69,7 @@ Also run `supabase/payments.sql` once. The amount charged always comes from the 
 
 ### Real brand gift cards (Tremendous)
 
-The gift shop's **Brand gift cards** section appears once payments work and these are set:
+Gift cards show up on the **Send a gift** screen once payments work and these are set:
 
 | Name | Value |
 |---|---|

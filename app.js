@@ -386,13 +386,14 @@ async function askCard(g) {
   catch (_) {}
   render();
 }
-function brandList() {
-  if (!S.brands) return S.brandsErr ? `<p class="mute" style="margin:0;color:#9b1c1c">${esc(S.brandsErr)}</p>` : `<p class="mute" style="margin:0">Loading brands…</p>`;
-  const q = S.brandQ.toLowerCase();
+function brandList(merged) {
+  if (!S.brands) return merged && S.brandsErr ? '' : S.brandsErr ? `<p class="mute" style="margin:0;color:#9b1c1c">${esc(S.brandsErr)}</p>` : `<p class="mute" style="margin:0">Loading brands…</p>`;
+  const q = (merged ? S.q : S.brandQ).toLowerCase();
   let list = q ? S.brands.filter(b => b.name.toLowerCase().includes(q))
     : FEATURED.map(n => S.brands.find(b => b.name.toLowerCase().startsWith(n.toLowerCase()))).filter(Boolean);
   if (!q && list.length < 6) list = [...new Set([...list, ...S.brands])];
-  list = list.slice(0, q ? 30 : 12);
+  list = list.slice(0, q ? 30 : merged ? 6 : 12);
+  if (!list.length && merged) return '';
   if (!list.length) return `<p class="mute" style="margin:0">No gift card for “${esc(S.brandQ)}”. Try another brand, or search it under Any business.</p>`;
   return `<div class="cards">${list.map(b => `<button class="bcard" data-act="brandcard" data-id="${esc(b.id)}">${b.image ? `<img src="${esc(b.image)}" alt="" loading="lazy">` : `<span class="bi">${esc(b.name.slice(0, 1))}</span>`}<b>${esc(b.name)}</b><small>$${b.min}–$${b.max}</small></button>`).join('')}</div>`;
 }
@@ -437,24 +438,27 @@ function vShop() {
   let res = '';
   if (S.searching) res = `<p class="mute" style="margin:0">Searching…</p>`;
   else if (S.searchErr) res = `<p class="mute" style="margin:0;color:#9b1c1c">${esc(S.searchErr)}</p>`;
-  else if (S.places) res = S.places.length ? `<div class="list">${S.places.map((p, i) => `<div class="row"><div style="flex:1"><b style="display:block;font-weight:600;font-size:15px">${esc(p.name)}</b><span class="mute" style="font-size:12px">${p.type ? esc(p.type) + ' · ' : ''}${p.rating ? esc(p.rating.toFixed(1)) + '★ · ' : ''}${esc(p.address)}</span></div><button class="btn s" data-act="local" data-id="${i}">Send money</button></div>`).join('')}</div><p class="mute" style="margin:0;font-size:12px">Results from Google</p>` : `<p class="mute" style="margin:0">No businesses found. Check the spelling, or add a zip code.</p>`;
-  return `<div class="stack"><h1>Gift shop</h1>
-  ${ps.length ? `<div class="pills">${ps.slice(0, 6).map(p => `<button class="pill" aria-pressed="${p.uid === who}" data-act="for" data-id="${esc(p.uid)}">For ${esc(first(p.uid))}</button>`).join('')}</div>` : ''}
-  <div class="stack" style="gap:10px"><h2>Any business</h2><p class="mute" style="margin:0">Search any business by name. Add a zip code or city to find spots near them, or pick a type to browse.</p>
-  ${who ? (S.profiles[who].area ? `<p style="margin:0;font-size:14px;font-weight:600;color:var(--vio)">Spots near ${esc(first(who))} · ${esc(S.profiles[who].area)}</p>` : S.areaOn ? `<p class="mute" style="margin:0;font-size:13px">${esc(first(who))} hasn't added their city yet. Search by name, or type a zip code.</p>` : '') : ''}
-  <form class="stack" data-form="search" style="gap:8px"><div class="row" style="gap:8px"><input name="q" class="search" placeholder="Any business: Walmart, Joe's Pizza…" aria-label="Business name" maxlength="60" autocomplete="off" value="${esc(S.q)}" style="flex:1"><button class="btn">Search</button></div><div class="row" style="gap:8px"><input name="zip" class="search" placeholder="Zip code or city (optional)" aria-label="Zip code or city, optional" autocomplete="postal-code" maxlength="40" value="${esc(S.zip)}" style="flex:1"><button class="btn">Search</button></div></form>
-  <div class="pills">${SPOT_TYPES.map(([k, l]) => `<button class="pill" aria-pressed="${!S.q && S.stype === k}" data-act="stype" data-id="${k}">${l}</button>`).join('')}</div>${res}</div>
-  ${S.cardsOn ? `<div class="stack" style="gap:10px"><h2>Brand gift cards</h2><p class="mute" style="margin:0">A real gift card they can use right away.</p>
-  <form class="row" data-form="brands" style="gap:8px"><input name="q" class="search" placeholder="Search brands: Target, Nike…" aria-label="Search gift card brands" maxlength="40" autocomplete="off" value="${esc(S.brandQ)}" style="flex:1"><button class="btn">Search</button></form>
-  ${brandList()}</div>` : `<h2>Featured brands</h2>
-  <div class="brands">${BRANDS.map((b, i) => `<div class="brand" style="background:${b[2]}"><h2>${esc(b[0])}</h2><p>${esc(b[1])}</p><button class="btn dark s" style="align-self:flex-start" data-act="brand" data-id="${i}">${who ? 'Send to ' + esc(first(who)) : 'Send a gift'}</button></div>`).join('')}</div>`}
-  <div class="card"><p style="margin:0;font-weight:600;font-size:14px">A bigger moment?</p><p class="mute" style="margin:4px 0 0">Tap Send money on any spot, then choose Chip in with friends. Everyone adds their part, and it arrives as one gift card from all of you.</p></div>
-  <p class="mute">Early version: no money moves yet. A gift here is a promise you make good on. Brands shown aren't partners yet.</p></div>`;
+  else if (S.places) res = S.places.length ? `<div class="list">${S.places.map((p, i) => `<div class="row"><div style="flex:1"><b style="display:block;font-weight:600;font-size:15px">${esc(p.name)}</b><span class="mute" style="font-size:12px">${p.type ? esc(p.type) + ' · ' : ''}${p.rating ? esc(p.rating.toFixed(1)) + '★ · ' : ''}${esc(p.address)}</span></div><button class="btn s" data-act="local" data-id="${i}">Send money</button></div>`).join('')}</div><p class="mute" style="margin:0;font-size:12px">Results from Google</p>` : `<p class="mute" style="margin:0">No places found. Check the spelling, or change the city.</p>`;
+  const cards = S.cardsOn ? brandList(true) : '';
+  const pin = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5e5873" stroke-width="2" aria-hidden="true" style="position:absolute;left:16px;top:50%;transform:translateY(-50%)"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>`;
+  return `<div class="stack"><h1>Send a gift</h1>
+  ${ps.length ? `<div class="stack" style="gap:8px"><label style="margin:0">Who's it for?</label><div class="pills" style="flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px">${ps.map(p => `<button class="pill" style="flex:none" aria-pressed="${p.uid === who}" data-act="for" data-id="${esc(p.uid)}">${esc(first(p.uid))}</button>`).join('')}</div></div>`
+    : `<p class="mute" style="margin:0">Add friends first: <a href="#circle">find friends</a>.</p>`}
+  <form class="stack" data-form="search" style="gap:8px">
+    <div class="row" style="gap:8px"><input name="q" type="search" class="search" placeholder="Search a place or brand" aria-label="Search a place or brand" maxlength="60" autocomplete="off" value="${esc(S.q)}" style="flex:1"><button class="btn">Search</button></div>
+    <div style="position:relative">${pin}<input name="zip" class="search" style="background-image:none;width:100%;box-sizing:border-box" placeholder="${who && S.areaOn && !S.profiles[who].area ? `${esc(first(who))} hasn't added a city. Type one` : 'City or zip code'}" aria-label="City or zip code" autocomplete="postal-code" maxlength="40" value="${esc(S.zip)}"></div>
+  </form>
+  <div class="pills">${SPOT_TYPES.map(([k, l]) => `<button class="pill" aria-pressed="${!S.q && S.stype === k}" data-act="stype" data-id="${k}">${l}</button>`).join('')}</div>
+  ${res ? `<div class="stack" style="gap:10px">${S.places?.length ? `<h2>Places${S.zip ? ' near ' + esc(S.zip) : ''}</h2>` : ''}${res}</div>` : ''}
+  ${cards ? `<div class="stack" style="gap:10px"><h2>${S.q ? 'Gift cards' : 'Popular gift cards'}</h2>${cards}</div>` : ''}
+  ${!S.cardsOn && !S.q ? `<div class="stack" style="gap:10px"><h2>Featured brands</h2><div class="brands">${BRANDS.map((b, i) => `<div class="brand" style="background:${b[2]}"><h2>${esc(b[0])}</h2><p>${esc(b[1])}</p><button class="btn dark s" style="align-self:flex-start" data-act="brand" data-id="${i}">${who ? 'Send to ' + esc(first(who)) : 'Send a gift'}</button></div>`).join('')}</div></div>` : ''}
+  <div class="stack" style="gap:10px"><h2>Or a small treat</h2><div class="gifts">${GIFTS.map(g => `<button class="gift" style="background:${g[3]}" data-act="send" data-kind="${g[0]}" data-id="${esc(who)}">${g[1]}<small>${g[2]}</small></button>`).join('')}</div></div>
+  </div>`;
 }
 function vMe() {
   const sent = Object.values(S.gifts).filter(g => g.from === S.uid), got = Object.values(S.gifts).filter(g => g.to === S.uid);
   const reached = new Set(sent.map(g => g.to)).size;
-  return `<div class="stack"><button class="btn line s" style="align-self:flex-start;border-color:#c9c1e6;color:var(--ink)" data-act="home">Back</button>
+  return `<div class="stack">
   <div class="row">${S.photoOn ? `<label for="photo" style="cursor:pointer;position:relative" title="Change your photo">${av(S.uid, 72)}<span aria-hidden="true" style="position:absolute;right:-2px;bottom:-2px;width:26px;height:26px;border-radius:50%;background:var(--vio);color:#fff;display:grid;place-items:center;font-size:15px;border:2px solid #fff">+</span></label><input id="photo" type="file" accept="image/*" hidden>` : av(S.uid, 64)}<div><h1>${esc(S.profiles[S.uid].name)}</h1><p class="mute" style="margin:0">${S.profiles[S.uid].username ? '@' + esc(S.profiles[S.uid].username) + ' · ' : ''}${esc(S.email)}</p></div></div>
   <div class="two"><div class="card"><h2 style="font-size:30px">${reached}</h2><p class="mute" style="margin:0">${reached === 1 ? 'person' : 'people'} you've remembered</p></div><div class="card"><h2 style="font-size:30px">${got.length}</h2><p class="mute" style="margin:0">${got.length === 1 ? 'gift' : 'gifts'} you've received</p></div></div>
   ${S.photoOn ? `<div class="row" style="gap:8px"><label for="photo" class="btn line s" style="border-color:#c9c1e6;color:var(--ink);cursor:pointer;display:inline-grid;place-items:center">${photo(S.uid) ? 'Change photo' : 'Add a photo'}</label>${photo(S.uid) ? `<button class="btn ghost s" data-act="nophoto">Remove photo</button>` : ''}</div>` : ''}
@@ -497,15 +501,15 @@ function vSheet() {
     <div><label for="gt">To</label><select id="gt" name="to" required><option value="">Choose someone</option>${ps.map(p => `<option value="${esc(p.uid)}"${p.uid === c.to ? ' selected' : ''}>${esc(nm(p.uid))} · ${esc(when(p.n))}</option>`).join('')}</select></div>
     ${kind === 'local' ? localPick(c) : `<div><label>Gift</label><div class="gifts">${GIFTS.map(g => `<button type="button" class="gift" style="background:${g[3]}" aria-pressed="${g[0] === kind}" data-act="kind" data-kind="${g[0]}">${g[1]}<small>${g[2] || 'you choose'}</small></button>`).join('')}</div></div>`}
     ${kind === 'custom' ? `<div><label for="gl">What is it?</label><input id="gl" name="label" required maxlength="60" placeholder="Concert tickets, a new mug…" value="${esc(c.label || '')}"></div>` : ''}
-    ${kind !== 'local' && !c.chain ? `<button type="button" class="card row" data-act="toplaces" style="border:0;cursor:pointer;text-align:left;font:inherit;background:#e6f7ee;color:#0e5a34"><span style="flex:1"><b style="display:block;font-weight:600">Or send money for a place</b><span style="font-size:13px">A restaurant, store or Amazon. We'll show spots near them.</span></span><span aria-hidden="true" style="font-size:20px">›</span></button>` : ''}
     <div><label for="gn">Note</label><textarea id="gn" name="note" maxlength="280" placeholder="Thinking of you!">${esc(c.note || '')}</textarea></div>
     <p class="mute" style="margin:0">${c.spot?.product && S.cardsOn ? `You'll pay with Venmo or PayPal next. Then they get a real ${esc(c.spot.name)} gift card.` : S.payOn && kind === 'local' ? 'You\'ll pay with Venmo or PayPal next.' : 'Early version: no money changes hands yet. This is a promise you make good on.'}</p>
     ${c.group ? `<p class="mute" style="margin:0">Your circle sees it on their Home screen and can chip in. ${esc(c.to ? first(c.to) : 'They')} won't see it until you send it.</p>` : ''}
     <button class="btn">${c.chain ? 'Pass it on' : c.group ? 'Start group gift' : 'Send'}</button></form></div>`;
 }
 function render() {
-  const navTab = S.open ? 'home' : S.tab === 'me' ? '' : S.tab;
+  const navTab = S.open ? 'home' : S.tab;
   document.querySelectorAll('nav a').forEach(a => { if (a.dataset.tab === navTab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  document.querySelector('.navsend')?.classList.toggle('on', navTab === 'shop');
   const v = $('#view');
   $('nav').hidden = true;
   if (S.failed) { v.innerHTML = `<div class="stack"><div class="row" style="gap:10px">${logo()}<h1 style="font-size:24px;white-space:nowrap">Happy Birthday</h1></div><div class="card"><h2>Something went wrong</h2><p class="mute">${esc(S.failed)}</p></div></div>`; return; }
@@ -597,7 +601,10 @@ document.addEventListener('click', async e => {
   if (a === 'sheetbg' && e.target !== t) return;
   if (a === 'claim') claim(id);
   if (a === 'unclaim') { const n = nextB(S.profiles[id]?.birthday); await act(sb.from('claims').delete().eq('target', id).eq('year', n.year).eq('by_user', S.uid)); }
-  if (a === 'send') { S.compose = {to: id || S.shopFor || '', chain: t.dataset.chain || '', kind: t.dataset.kind || 'coffee'}; render(); }
+  if (a === 'send') {
+    if (t.dataset.kind) { S.compose = {to: id || S.shopFor || '', chain: t.dataset.chain || '', kind: t.dataset.kind}; render(); }
+    else { go('shop'); if (id && id !== S.shopFor) pickFor(id); scrollTo(0, 0); }
+  }
   if (a === 'brand') { const b = BRANDS[+id]; S.compose = b[4] ? {to: S.shopFor || '', chain: '', kind: 'local', spot: {...b[4]}, amount: 25} : {to: S.shopFor || '', chain: '', kind: 'custom', label: b[3]}; render(); }
   if (a === 'local') { const p = S.places?.[+id]; if (p) { S.compose = {to: S.shopFor || '', chain: '', kind: 'local', spot: {name: p.name, address: p.address, place_id: p.place_id}, amount: 10}; render(); } }
   if (a === 'brandcard') { const b = S.brands?.find(x => x.id === id); if (b) { S.compose = {to: S.shopFor || '', chain: '', kind: 'local', spot: {name: b.name, address: 'Gift card', product: b.id, image: b.image, min: b.min, max: b.max}, amount: Math.min(b.max, Math.max(b.min, 25))}; render(); } }
@@ -611,7 +618,7 @@ document.addEventListener('click', async e => {
   if (a === 'stype') { S.stype = id; S.q = ''; if (S.zip) searchPlaces(); else { S.searchErr = 'Add a zip code to browse spots nearby.'; render(); } }
   if (a === 'shopfor') { go('shop'); pickFor(id); }
   if (a === 'toplaces') { keep(); const to = S.compose.to; S.compose = null; go('shop'); pickFor(to || S.shopFor || ''); scrollTo(0, 0); }
-  if (a === 'for') pickFor(S.shopFor === id ? '' : id);
+  if (a === 'for') pickFor(id);
   if (a === 'circle') { S.circle = id; render(); }
   if (a === 'home') go('home');
   if (a === 'kind') { keep(); S.compose.kind = t.dataset.kind; render(); }

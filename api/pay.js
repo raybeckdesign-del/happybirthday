@@ -24,7 +24,12 @@ async function db(path, { method = 'GET', body } = {}) {
   if (key.startsWith('eyJ')) headers.Authorization = `Bearer ${key}`; // older service_role keys
   const r = await fetch(`${process.env.SUPABASE_URL}/rest/v1/${path}`, { method, headers, body: body && JSON.stringify(body) });
   const data = await r.json().catch(() => null);
-  if (!r.ok) throw new Error(`db ${r.status} ${JSON.stringify(data).slice(0, 200)}`);
+  if (!r.ok) {
+    const why = r.status === 401 || r.status === 403 ? 'Supabase rejected SUPABASE_SERVICE_KEY. In Vercel, use the Supabase secret key (sb_secret_...) or the service_role key, then redeploy.'
+      : r.status === 404 ? 'A payments table is missing. Run supabase/payments.sql in Supabase.'
+      : `Database error ${r.status}: ${String(data?.message || '').slice(0, 120)}`;
+    throw Object.assign(new Error(why), { tell: true });
+  }
   return data;
 }
 
@@ -36,7 +41,9 @@ async function paypalToken() {
     body: 'grant_type=client_credentials',
   });
   const j = await r.json();
-  if (!r.ok) throw new Error(`paypal auth ${r.status}`);
+  if (!r.ok) throw Object.assign(new Error(r.status === 401
+    ? `PayPal rejected the app keys. Check PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET in Vercel come from the same ${process.env.PAYPAL_ENV === 'live' ? 'Live' : 'Sandbox'} app, then redeploy.`
+    : `PayPal sign-in failed (${r.status}).`), { tell: true });
   return j.access_token;
 }
 
@@ -95,7 +102,7 @@ export default async function handler(req, res) {
           custom_id: `${kind}:${id}`,
         }],
       });
-      if (!r.ok) { console.error('create order', r.status, JSON.stringify(r.data).slice(0, 400)); return res.status(502).json({ error: 'PayPal could not start the payment. Try again.' }); }
+      if (!r.ok) { console.error('create order', r.status, JSON.stringify(r.data).slice(0, 400)); return res.status(502).json({ error: `PayPal could not start the payment: ${String(r.data?.details?.[0]?.description || r.data?.message || r.status).slice(0, 160)}` }); }
       await db('payments', { method: 'POST', body: { id: r.data.id, user_id: user.id, kind, ref: id, amount: owed.amount } });
       return res.status(200).json({ orderID: r.data.id });
     }
@@ -122,6 +129,6 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'Unknown action.' });
   } catch (e) {
     console.error('pay failed', e);
-    return res.status(500).json({ error: 'Something went wrong with the payment. You were not charged twice; try again.' });
+    return res.status(500).json({ error: e.tell ? `Payment setup problem: ${e.message}` : 'Something went wrong with the payment. You were not charged; try again.' });
   }
 }

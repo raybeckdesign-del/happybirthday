@@ -30,6 +30,9 @@ Object.assign(S, {tc: null, cardsOn: false, cards: {}, brands: null, brandsErr: 
 const FEATURED = ['Amazon', 'YETI', 'Starbucks', 'Target', 'Barnes & Noble', 'DoorDash', 'Uber Eats', 'Sephora', 'Nike', 'Home Depot', 'Lowe', 'Chipotle', 'Best Buy', 'Apple'];
 const isCard = g => !!g?.spot?.product;
 const AREA = /^[A-Za-z0-9][A-Za-z0-9 ,.'-]{2,39}$/;
+// A real place: a 5-digit zip (or ZIP+4), or a town name with letters. A 3-digit phone area code is not enough.
+const areaOk = a => AREA.test(a) && (/^\d{5}(-\d{4})?$/.test(a) || /[A-Za-z]{2}/.test(a));
+const AREA_MSG = 'Enter your 5-digit zip code or your town and state, like 30301 or Atlanta, GA. Not a phone area code.';
 const slug = n => (n.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '').slice(0, 14) || 'friend');
 
 /* ---------- helpers ---------- */
@@ -218,12 +221,18 @@ function profileForm(p, intro) {
   return `<form class="stack" data-form="profile">
     <div><label for="pn">Your name</label><input id="pn" name="name" required maxlength="40" autocomplete="name" value="${esc(p.name || '')}"></div>
     ${S.friendsOff ? '' : `<div><label for="pu">Username</label><input id="pu" name="username" maxlength="20" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="${intro ? 'Leave blank and we pick one' : 'yourname'}" value="${esc(p.username || '')}"><p class="mute" style="margin:6px 0 0">Friends find you by @username. Letters, numbers, _ and . only.</p></div>`}
-    ${S.areaOn ? `<div><label for="pa">Your city or zip code</label><input id="pa" name="area" required maxlength="40" autocomplete="postal-code" placeholder="Atlanta, GA or 30301" value="${esc(p.area || '')}"><p class="mute" style="margin:6px 0 0">So friends can find gift spots near you.</p></div>` : ''}
+    ${S.areaOn ? `<div><label for="pa">Your city or zip code</label><input id="pa" name="area" required maxlength="40" autocomplete="postal-code" placeholder="Atlanta, GA or 30301" value="${esc(p.area || '')}"><p class="mute" style="margin:6px 0 0">Required. So friends can find gift spots near you.</p></div>` : ''}
     <div><label>Your birthday</label><div class="two">
       <select name="m" aria-label="Birthday month" required><option value="">Month</option>${MON.map((x, i) => { const v = String(i + 1).padStart(2, '0'); return `<option value="${v}"${m === v ? ' selected' : ''}>${x}</option>`; }).join('')}</select>
       <select name="d" aria-label="Birthday day" required><option value="">Day</option>${Array.from({length: 31}, (_, i) => { const v = String(i + 1).padStart(2, '0'); return `<option value="${v}"${d === v ? ' selected' : ''}>${i + 1}</option>`; }).join('')}</select>
     </div><p class="mute" style="margin:6px 0 0">Only people in your circles see it. No year needed.</p></div>
     <button class="btn">${intro ? 'Join Happy Birthday' : 'Save'}</button></form>`;
+}
+function vNeedArea() {
+  return `<div class="stack"><div class="row" style="gap:10px">${logo()}<div><p class="mute" style="margin:0">One more thing</p><h1>Where do you live?</h1></div></div>
+  <p class="mute" style="margin:0;font-size:15px">Your friends use this to find gift spots near you. You need it to keep going.</p>
+  <form class="stack" data-form="area"><div><label for="na">Your city or zip code</label><input id="na" name="area" required maxlength="40" autocomplete="postal-code" placeholder="Atlanta, GA or 30301" value="${esc(S.profiles[S.uid]?.area || '')}"><p class="mute" style="margin:6px 0 0">A 5-digit zip code or your town and state.</p></div>
+  <button class="btn">Continue</button></form></div>`;
 }
 function vOnboard() {
   return `<div class="stack"><div class="row" style="gap:10px">${logo()}<div><p class="mute" style="margin:0">Almost there</p><h1>Happy Birthday</h1></div></div>
@@ -629,19 +638,23 @@ function render() {
   if (!S.uid) { v.innerHTML = vSignIn(); return; }
   if (!S.loaded) return;
   const me = S.profiles[S.uid];
-  if (!me?.name) { v.innerHTML = vOnboard(); return; }
-  $('nav').hidden = false;
-  const g = S.open && S.gifts[S.open];
   // Keep what someone is typing when the screen redraws (new data arrives in the background).
   const typed = [...v.querySelectorAll('form[data-form] [name][data-dirty]')].map(e => ({f: e.form.dataset.form, n: e.name, def: e.defaultValue, val: e.value, focus: e === document.activeElement, a: e.selectionStart, b: e.selectionEnd}));
+  if (!me?.name) { v.innerHTML = vOnboard(); keepTyped(v, typed); return; }
+  if (S.areaOn && !areaOk(String(me.area || '').trim())) { v.innerHTML = vNeedArea(); keepTyped(v, typed); return; }
+  $('nav').hidden = false;
+  const g = S.open && S.gifts[S.open];
   v.innerHTML = g ? vGift(g) : S.tab === 'circle' ? vCircle() : S.tab === 'shop' ? vShop() : S.tab === 'me' ? vMe() : S.tab === 'wallet' ? vWallet() : S.tab === 'notes' ? vNotes() : vHome();
+  keepTyped(v, typed);
+  $('#sheet').innerHTML = vSheet();
+}
+function keepTyped(v, typed) {
   for (const t of typed) {
     const e = v.querySelector(`form[data-form="${t.f}"] [name="${t.n}"]`);
     if (!e || e.defaultValue !== t.def) continue; // the app changed this field on purpose
     e.value = t.val; e.dataset.dirty = '1';
     if (t.focus) { e.focus(); try { e.setSelectionRange(t.a, t.b); } catch (_) {} }
   }
-  $('#sheet').innerHTML = vSheet();
 }
 document.addEventListener('input', e => { if (e.target.closest?.('#view form[data-form]') && e.target.name) e.target.dataset.dirty = '1'; });
 
@@ -803,10 +816,17 @@ document.addEventListener('submit', async e => {
       const r = await sb.auth.signInWithOtp({email: S.email, options: {emailRedirectTo: location.origin + '/'}});
       if (r.error) flash(r.error.message || 'Could not send the link. Try again.'); else S.auth = 'sent';
     }
+    if (kind === 'area') {
+      const area = f.elements.area.value.trim();
+      if (!areaOk(area)) { flash(AREA_MSG); f.elements.area.focus(); return; }
+      const r = await sb.from('profiles').update({area}).eq('id', S.uid);
+      if (r.error) { flash('Could not save. Try again.'); return; }
+      S.profiles[S.uid] = {...S.profiles[S.uid], area}; flash('Thanks! You\'re all set.'); render(); return;
+    }
     if (kind === 'profile') {
       const name = f.elements.name.value.trim(); if (!name) return;
       const row = {id: S.uid, name, birthday: `${f.m.value}-${f.d.value}`};
-      if (S.areaOn) { const area = f.elements.area.value.trim(); if (!AREA.test(area)) { flash('Enter your city or zip code, like Atlanta, GA or 30301.'); return; } row.area = area; }
+      if (S.areaOn) { const area = f.elements.area.value.trim(); if (!areaOk(area)) { flash(AREA_MSG); f.elements.area.focus(); return; } row.area = area; }
       if (S.friendsOff) { await act(sb.from('profiles').upsert(row), 'Saved.'); return; }
       const typed = (f.elements.username?.value || '').trim().replace(/^@/, '').toLowerCase();
       if (typed && !/^[a-z0-9_.]{3,20}$/.test(typed)) { flash('Usernames are 3 to 20 letters, numbers, _ or .'); return; }

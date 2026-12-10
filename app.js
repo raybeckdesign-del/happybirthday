@@ -655,10 +655,12 @@ async function searchPlaces() {
   if (!S.q && !S.zip) { S.searchErr = 'Type a business name, or a zip code to see what is nearby.'; render(); return; }
   if (S.zip && !AREA.test(S.zip)) { S.searchErr = 'Enter a zip code or city.'; render(); return; }
   S.searching = true; S.searchErr = ''; render();
+  const mine = S.searchSeq = (S.searchSeq || 0) + 1; // only the newest search may change the results
   try {
     const {data: {session}} = await sb.auth.getSession();
     const r = await fetch(`/api/places?zip=${encodeURIComponent(S.zip)}&type=${encodeURIComponent(S.stype)}&q=${encodeURIComponent(S.q)}`, {headers: {Authorization: 'Bearer ' + (session?.access_token || '')}});
     const j = await r.json().catch(() => ({}));
+    if (mine !== S.searchSeq) return;
     if (!r.ok) { S.searchErr = j.error || 'Search failed. Try again.'; S.places = null; }
     else {
       S.places = j.places || [];
@@ -669,17 +671,23 @@ async function searchPlaces() {
         S.places.unshift({place_id: null, name: brand, address: 'Anywhere: any of their locations, or online', type: '', anywhere: true});
       }
     }
-  } catch (_) { S.searchErr = 'Search failed. Check your connection.'; S.places = null; }
+  } catch (_) { if (mine !== S.searchSeq) return; S.searchErr = 'Search failed. Check your connection.'; S.places = null; }
   S.searching = false; render();
 }
 function keep() {
   const f = $('.sheet form'), c = S.compose; if (!f || !c) return;
   for (const k of ['to', 'note', 'label', 'amount', 'goal']) if (f.elements[k]) c[k] = f.elements[k].value;
 }
+// Picking who it's for loads places near THEM. Never leave someone else's city or results on screen.
 function pickFor(uid) {
   S.shopFor = uid;
   const area = uid && S.profiles[uid]?.area;
-  if (area) { S.zip = area; S.q = ''; S.stype = 'any'; searchPlaces(); } else render();
+  S.q = ''; S.stype = 'any'; S.searchSeq = (S.searchSeq || 0) + 1; S.searching = false;
+  if (area) { S.zip = area.replace(/[^A-Za-z0-9 ,.'-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40); searchPlaces(); return; }
+  S.zip = ''; S.places = null;
+  S.searchErr = uid ? `${first(uid)} hasn't added a city yet. Type their city or zip code above.` : '';
+  render();
+  if (uid) setTimeout(() => document.querySelector('form[data-form=search] [name=zip]')?.focus(), 50);
 }
 /* ---------- profile photo ---------- */
 // Shrink to a 400px square JPEG in the browser: small, fast, and it drops hidden details like location.

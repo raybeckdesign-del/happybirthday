@@ -22,7 +22,7 @@ const store = (k, v) => { try { if (v === undefined) return localStorage.getItem
 
 const S = {uid: null, email: '', profiles: {}, circles: {}, members: {}, claims: {}, gifts: {}, pots: {}, chips: {}, potsOff: true, friends: {}, friendsOff: true, findQ: '', found: null, pendingAdd: store('hb-add'), pendingFriend: store('hb-friend'), areaOn: false, photoOn: false, photoBase: '', pp: null, payOn: false, loaded: false, tab: 'home', open: null,
   pendingJoin: store('hb-join'), failed: '', circle: null, shopFor: '', compose: null, auth: 'start',
-  zip: store('hb-zip') || '', stype: 'any', q: '', places: null, searching: false, searchErr: ''};
+  zip: '', stype: 'any', q: '', places: null, searching: false, searchErr: ''};
 let sb = null, potCh = null;
 // Real brand gift cards (Tremendous). S.tc = server says they're set up; S.cardsOn = table exists too.
 Object.assign(S, {notes: [], notesOn: false, push: '', schedOn: false});
@@ -546,6 +546,7 @@ function vShop() {
   return `<div class="stack"><h1>Send a gift</h1>
   ${ps.length ? `<div class="stack" style="gap:8px"><label style="margin:0">Who's it for?</label><div class="pills" style="flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px">${ps.map(p => `<button class="pill" style="flex:none" aria-pressed="${p.uid === who}" data-act="for" data-id="${esc(p.uid)}">${esc(first(p.uid))}</button>`).join('')}</div></div>`
     : `<p class="mute" style="margin:0">Add friends first: <a href="#circle">find friends</a>.</p>`}
+  ${who ? `<p style="margin:-4px 0 0;font-size:13px;${S.profiles[who]?.area ? 'color:var(--vio);font-weight:600' : 'color:#9b1c1c'}">${S.profiles[who]?.area ? `📍 ${esc(first(who))}'s city: ${esc(S.profiles[who].area)}` : `${esc(first(who))} hasn't added a city to their profile yet`}${S.profiles[who]?.area && S.zip && S.zip !== S.profiles[who].area ? ' · you changed it below' : ''}</p>` : ''}
   <form class="stack" data-form="search" style="gap:8px">
     <div class="row" style="gap:8px"><input name="q" type="search" class="search" placeholder="Search a place or brand" aria-label="Search a place or brand" maxlength="60" autocomplete="off" value="${esc(S.q)}" style="flex:1"><button class="btn">Search</button></div>
     <div style="position:relative">${pin}<input name="zip" class="search" style="background-image:none;width:100%;box-sizing:border-box" placeholder="${who && S.areaOn && !S.profiles[who].area ? `${esc(first(who))} hasn't added a city. Type one` : 'City or zip code'}" aria-label="City or zip code" autocomplete="postal-code" maxlength="40" value="${esc(S.zip)}"></div>
@@ -685,7 +686,7 @@ function pickFor(uid) {
   S.q = ''; S.stype = 'any'; S.searchSeq = (S.searchSeq || 0) + 1; S.searching = false;
   if (area) { S.zip = area.replace(/[^A-Za-z0-9 ,.'-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40); searchPlaces(); return; }
   S.zip = ''; S.places = null;
-  S.searchErr = uid ? `${first(uid)} hasn't added a city yet. Type their city or zip code above.` : '';
+  S.searchErr = uid ? `Type ${first(uid)}'s city or zip code above to see places near them.` : '';
   render();
   if (uid) setTimeout(() => document.querySelector('form[data-form=search] [name=zip]')?.focus(), 50);
 }
@@ -826,7 +827,7 @@ document.addEventListener('submit', async e => {
     if (kind === 'brands') { S.brandQ = f.q.value.trim(); }
     if (kind === 'find') { S.findQ = f.q.value.trim(); await findPeople(); }
     if (kind === 'join') await joinCode(f.code.value.trim().toUpperCase());
-    if (kind === 'search') { S.zip = f.zip.value.trim(); S.q = f.q.value.trim(); store('hb-zip', S.zip); await searchPlaces(); }
+    if (kind === 'search') { S.zip = f.zip.value.trim(); S.q = f.q.value.trim(); await searchPlaces(); }
     if (kind === 'chip') {
       const c = S.compose, amount = Math.round(+f.amount.value), p = S.pots[c.pot];
       if (!p || !(amount >= 1 && amount <= 500)) { flash('Choose an amount from $1 to $500.'); return; }

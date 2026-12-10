@@ -10,6 +10,7 @@ const TYPES = {
   bakery: 'bakeries',
   flowers: 'florists',
   shop: 'gift shops',
+  books: 'bookstores',
 };
 
 async function signedInUser(req) {

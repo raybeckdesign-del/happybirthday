@@ -13,8 +13,9 @@ const BRANDS = [
   ['Barnes & Noble', 'Any book, any genre. From $10', '#d7f2dd', 'A Barnes & Noble gift'],
   ['Your brand here', 'Partner stores join the shop soon', '#f4f1fb', 'A gift']
 ];
-const SPOT_TYPES = [['any','Anything'],['coffee','Coffee'],['food','Food'],['drinks','Drinks'],['bakery','Bakery'],['flowers','Flowers'],['shop','Gifts']];
 const AMOUNTS = [5, 10, 20, 25, 50];
+// Quick picks on the Send screen: [place type, label, usual amount, color]. Tapping one finds those places nearby.
+const QUICK = [['coffee', 'Coffee', 5, '#ffe3de'], ['drinks', 'Drinks', 10, '#fff1d1'], ['bakery', 'Bakery', 6, '#e4deff'], ['food', 'Dinner', 30, '#ffd9d3'], ['flowers', 'Flowers', 25, '#d7f2dd'], ['books', 'Books', 15, '#c9e8ff']];
 const TABS = ['home', 'circle', 'shop', 'me', 'wallet'];
 const GOALS = [30, 50, 60, 100, 150];
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (_) { return null; } };
@@ -450,11 +451,10 @@ function vShop() {
     <div class="row" style="gap:8px"><input name="q" type="search" class="search" placeholder="Search a place or brand" aria-label="Search a place or brand" maxlength="60" autocomplete="off" value="${esc(S.q)}" style="flex:1"><button class="btn">Search</button></div>
     <div style="position:relative">${pin}<input name="zip" class="search" style="background-image:none;width:100%;box-sizing:border-box" placeholder="${who && S.areaOn && !S.profiles[who].area ? `${esc(first(who))} hasn't added a city. Type one` : 'City or zip code'}" aria-label="City or zip code" autocomplete="postal-code" maxlength="40" value="${esc(S.zip)}"></div>
   </form>
-  <div class="pills">${SPOT_TYPES.map(([k, l]) => `<button class="pill" aria-pressed="${!S.q && S.stype === k}" data-act="stype" data-id="${k}">${l}</button>`).join('')}</div>
-  ${res ? `<div class="stack" style="gap:10px">${S.places?.length ? `<h2>Places${S.zip ? ' near ' + esc(S.zip) : ''}</h2>` : ''}${res}</div>` : ''}
+  <div class="gifts">${QUICK.map(([k, l, amt, bg]) => `<button class="gift" style="background:${bg}${!S.q && S.stype === k ? ';box-shadow:inset 0 0 0 2.5px var(--vio)' : ''}" aria-pressed="${!S.q && S.stype === k}" data-act="stype" data-id="${k}">${l}<small>from $${amt}</small></button>`).join('')}</div>
+  ${res ? `<div class="stack" id="places" style="gap:10px;scroll-margin-top:16px">${S.places?.length ? `<h2>${!S.q && QUICK.find(x => x[0] === S.stype)?.[1] || 'Places'}${S.zip ? ' near ' + esc(S.zip) : ''}</h2>` : ''}${res}</div>` : ''}
   ${cards ? `<div class="stack" style="gap:10px"><h2>${S.q ? 'Gift cards' : 'Popular gift cards'}</h2>${cards}</div>` : ''}
   ${!S.cardsOn && !S.q ? `<div class="stack" style="gap:10px"><h2>Featured brands</h2><div class="brands">${BRANDS.map((b, i) => `<div class="brand" style="background:${b[2]}"><h2>${esc(b[0])}</h2><p>${esc(b[1])}</p><button class="btn dark s" style="align-self:flex-start" data-act="brand" data-id="${i}">${who ? 'Send to ' + esc(first(who)) : 'Send a gift'}</button></div>`).join('')}</div></div>` : ''}
-  <div class="stack" style="gap:10px"><h2>Or a small treat</h2><div class="gifts">${GIFTS.map(g => `<button class="gift" style="background:${g[3]}" data-act="send" data-kind="${g[0]}" data-id="${esc(who)}">${g[1]}<small>${g[2]}</small></button>`).join('')}</div></div>
   </div>`;
 }
 function vMe() {
@@ -617,7 +617,7 @@ document.addEventListener('click', async e => {
     else { go('shop'); if (id && id !== S.shopFor) pickFor(id); scrollTo(0, 0); }
   }
   if (a === 'brand') { const b = BRANDS[+id]; S.compose = b[4] ? {to: S.shopFor || '', chain: '', kind: 'local', spot: {...b[4]}, amount: 25} : {to: S.shopFor || '', chain: '', kind: 'custom', label: b[3]}; render(); }
-  if (a === 'local') { const p = S.places?.[+id]; if (p) { S.compose = {to: S.shopFor || '', chain: '', kind: 'local', spot: {name: p.name, address: p.address, place_id: p.place_id}, amount: 10}; render(); } }
+  if (a === 'local') { const p = S.places?.[+id]; if (p) { S.compose = {to: S.shopFor || '', chain: '', kind: 'local', spot: {name: p.name, address: p.address, place_id: p.place_id}, amount: (!S.q && QUICK.find(x => x[0] === S.stype)?.[2]) || 10}; render(); } }
   if (a === 'brandcard') { const b = S.brands?.find(x => x.id === id); if (b) { S.compose = {to: S.shopFor || '', chain: '', kind: 'local', spot: {name: b.name, address: 'Gift card', product: b.id, image: b.image, min: b.min, max: b.max}, amount: Math.min(b.max, Math.max(b.min, 25))}; render(); } }
   if (a === 'amt') { keep(); S.compose.amount = +id; render(); }
   if (a === 'goal') { keep(); S.compose.goal = +id; render(); }
@@ -626,7 +626,12 @@ document.addEventListener('click', async e => {
   if (a === 'unchip') { if (await act(sb.from('chips').delete().eq('pot', id).eq('user_id', S.uid), 'Your part was taken back.')) { S.compose = null; render(); } }
   if (a === 'sendpot') { const p = S.pots[id], n = chipsOf(id).length, total = potTotal(id); if (p && await act(sb.rpc('send_pot', {p: id}))) flash(`Sent! ${first(p.to)} gets $${total} to spend at ${p.spot?.name || 'a local spot'}, from ${n} ${n === 1 ? 'person' : 'people'}.`); }
   if (a === 'cancelpot') { const p = S.pots[id]; if (p && confirm(`Cancel the group gift for ${first(p.to)}? Everyone's parts are removed.`)) await act(sb.from('pots').delete().eq('id', id), 'Group gift canceled.'); }
-  if (a === 'stype') { S.stype = id; S.q = ''; if (S.zip) searchPlaces(); else { S.searchErr = 'Add a zip code to browse spots nearby.'; render(); } }
+  if (a === 'stype') {
+    const zi = document.querySelector('form[data-form=search] [name=zip]'); if (zi) S.zip = zi.value.trim();
+    S.stype = S.stype === id && !S.q && S.places && !S.searchErr ? 'any' : id; S.q = '';
+    if (!S.zip) { S.places = null; S.searchErr = `Add a city or zip code to find ${(QUICK.find(x => x[0] === id)?.[1] || 'places').toLowerCase()} near them.`; render(); document.querySelector('form[data-form=search] [name=zip]')?.focus(); return; }
+    await searchPlaces(); document.getElementById('places')?.scrollIntoView({behavior: 'smooth', block: 'start'});
+  }
   if (a === 'shopfor') { go('shop'); pickFor(id); }
   if (a === 'toplaces') { keep(); const to = S.compose.to; S.compose = null; go('shop'); pickFor(to || S.shopFor || ''); scrollTo(0, 0); }
   if (a === 'for') pickFor(id);

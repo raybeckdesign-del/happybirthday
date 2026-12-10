@@ -6,6 +6,11 @@
 // POST /api/pay {action: "capture", orderID}                  -> {ok: true}
 // The amount always comes from the database, never from the browser.
 
+// Keys pasted into Vercel sometimes pick up spaces or line breaks; keys never contain them.
+const env = name => String(process.env[name] || '').replace(/\s+/g, '');
+// Never show a key in an error message.
+const hideKeys = t => String(t).replace(/"[^"]*"|'[^']*'/g, '[hidden]').replace(/sb_secret_\S*|sb_publishable_\S*|eyJ[\w.-]{20,}/g, '[hidden]');
+
 const PP = () => (process.env.PAYPAL_ENV === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com');
 
 async function signedInUser(req) {
@@ -19,7 +24,7 @@ async function signedInUser(req) {
 
 // Database calls as the server (bypasses row rules, so every check is done here).
 async function db(path, { method = 'GET', body } = {}) {
-  const key = process.env.SUPABASE_SERVICE_KEY;
+  const key = env('SUPABASE_SERVICE_KEY');
   const headers = { apikey: key, 'Content-Type': 'application/json', Prefer: 'return=representation' };
   if (key.startsWith('eyJ')) headers.Authorization = `Bearer ${key}`; // older service_role keys
   const r = await fetch(`${process.env.SUPABASE_URL}/rest/v1/${path}`, { method, headers, body: body && JSON.stringify(body) });
@@ -36,7 +41,7 @@ async function db(path, { method = 'GET', body } = {}) {
 }
 
 async function paypalToken() {
-  const basic = Buffer.from(`${process.env.PAYPAL_CLIENT_ID}:${process.env.PAYPAL_CLIENT_SECRET}`).toString('base64');
+  const basic = Buffer.from(`${env('PAYPAL_CLIENT_ID')}:${env('PAYPAL_CLIENT_SECRET')}`).toString('base64');
   const r = await fetch(`${PP()}/v1/oauth2/token`, {
     method: 'POST',
     headers: { Authorization: `Basic ${basic}`, 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -130,8 +135,8 @@ export default async function handler(req, res) {
     }
     return res.status(400).json({ error: 'Unknown action.' });
   } catch (e) {
-    console.error('pay failed', e);
-    const detail = process.env.PAYPAL_ENV === 'live' ? '' : ` (${String(e?.message || e).slice(0, 160)})`; // practice mode only
+    console.error('pay failed', hideKeys(e?.stack || e));
+    const detail = process.env.PAYPAL_ENV === 'live' ? '' : ` (${hideKeys(e?.message || e).slice(0, 160)})`; // practice mode only
     return res.status(500).json({ error: e.tell ? `Payment setup problem: ${e.message}` : `Something went wrong with the payment. You were not charged; try again.${detail}` });
   }
 }

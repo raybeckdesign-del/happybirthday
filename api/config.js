@@ -10,6 +10,6 @@ export default function handler(req, res) {
   }
   // PayPal's client id is public too; the secret stays in api/pay.js on the server.
   const paypal = process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_CLIENT_SECRET && process.env.SUPABASE_SERVICE_KEY
-    ? { clientId: process.env.PAYPAL_CLIENT_ID, live: process.env.PAYPAL_ENV === 'live' } : null;
+    ? { clientId: process.env.PAYPAL_CLIENT_ID.replace(/\s+/g, ''), live: process.env.PAYPAL_ENV === 'live' } : null;
   res.status(200).json({ url, anonKey, paypal });
 }

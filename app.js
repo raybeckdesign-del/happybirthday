@@ -230,6 +230,8 @@ function vHome() {
   const nudge = ps.find(p => !p.claim && p.n.days <= 14);
   let h = `<div class="stack">${header()}`;
   if (!S.friendsOff) h += `<div class="stack" style="gap:10px">${findForm(true)}${foundList()}</div>`;
+  { const nf = Object.values(S.friends).filter(f => f.status === 'accepted').length, nc = myCircles().length;
+    h += `<a href="#circle" class="card row" style="text-decoration:none;color:inherit;padding:14px 16px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#5b3df5" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.6c2.6.2 4.4 1.9 5 4.9"/></svg><span style="flex:1"><b style="display:block;font-weight:600">Your people</b><span class="mute" style="font-size:13px">${nf} ${nf === 1 ? 'friend' : 'friends'}${nc ? ` · ${nc} ${nc === 1 ? 'circle' : 'circles'}` : ''} · invite and manage</span></span><span aria-hidden="true" style="font-size:20px;color:var(--mute)">›</span></a>`; }
   if (fresh.length) h += `<button class="card row" data-act="open" data-id="${esc(fresh[0].id)}" style="border:0;background:var(--sun);color:#1b1530;text-align:left;cursor:pointer;font:inherit">${giftIcon(28, '#1b1530')}
     <span style="flex:1"><b style="display:block;font-weight:600">${esc(names(givers(fresh[0])))} thought of you</b><span style="font-size:13px">${fresh.length > 1 ? `${fresh.length} gifts are waiting.` : 'A gift is waiting.'} Tap to open.</span></span></button>`;
   const turn = !fresh.length && waitingChain();
@@ -298,7 +300,7 @@ function vFind() {
 function vCircle() {
   const mine = myCircles(), fids = friendIds(), tabs = [...(fids.length ? ['friends'] : []), ...mine];
   if (!S.circle || !tabs.includes(S.circle)) S.circle = tabs[0] || null;
-  let h = `<div class="stack"><h1>Your people</h1>${vFind()}`;
+  let h = `<div class="stack"><button class="btn line s" style="align-self:flex-start;border-color:#c9c1e6;color:var(--ink)" data-act="home">Back</button><h1>Your people</h1>${vFind()}`;
   if (tabs.length) {
     const ps = people(S.circle), soonN = ps.filter(p => p.n.days <= 31).length;
     h += `<div class="pills">${tabs.map(id => `<button class="pill" aria-pressed="${id === S.circle}" data-act="circle" data-id="${esc(id)}">${id === 'friends' ? `Friends · ${fids.length}` : esc(S.circles[id].name)}</button>`).join('')}</div>`;

@@ -354,7 +354,7 @@ async function openPay(o) {
   const P = window.paypal;
   const make = src => P.Buttons({
     fundingSource: src, style: {shape: 'pill', height: 48},
-    createOrder: async () => { lastErr = ''; try { return (await payApi({action: 'create', kind: o.kind, id: o.id})).orderID; } catch (e) { lastErr = e.message; throw e; } },
+    createOrder: async () => { lastErr = ''; try { return (await payApi({action: 'create', kind: o.kind, id: o.id, source: src})).orderID; } catch (e) { lastErr = e.message; throw e; } },
     onApprove: async (d, actions) => {
       try {
         const j = await payApi({action: 'capture', orderID: d.orderID});

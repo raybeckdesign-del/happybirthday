@@ -133,7 +133,7 @@ export default async function handler(req, res) {
   try { user = await signedInUser(req); } catch { user = null; }
   if (!user) return res.status(401).json({ error: 'Sign in to pay.' });
 
-  const { action, kind, id, orderID } = req.body || {};
+  const { action, kind, id, orderID, source } = req.body || {};
   if (action === 'check') return res.status(200).json(await checkSetup());
   try {
     if (action === 'create') {
@@ -143,6 +143,9 @@ export default async function handler(req, res) {
         intent: 'CAPTURE',
         // Gifts are digital: no shipping address, and show our name instead of the PayPal app's.
         application_context: { brand_name: 'Happy Birthday', shipping_preference: 'NO_SHIPPING', user_action: 'PAY_NOW' },
+        // Newer form of the same settings, which the Venmo and PayPal screens read.
+        ...(source === 'venmo' || source === 'paypal'
+          ? { payment_source: { [source]: { experience_context: { brand_name: 'Happy Birthday', shipping_preference: 'NO_SHIPPING', user_action: 'PAY_NOW' } } } } : {}),
         purchase_units: [{
           amount: { currency_code: 'USD', value: owed.amount.toFixed(2) },
           description: owed.label.slice(0, 127),

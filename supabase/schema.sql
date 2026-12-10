@@ -425,3 +425,8 @@ begin
 end $$;
 
 grant execute on function public.my_link(), public.use_link(text) to authenticated;
+
+-- Server access (also in supabase/server-access.sql) ------------------------
+grant usage on schema public to service_role;
+grant select, insert, update, delete on all tables in schema public to service_role;
+alter default privileges in schema public grant select, insert, update, delete on tables to service_role;

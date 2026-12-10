@@ -25,7 +25,9 @@ async function db(path, { method = 'GET', body } = {}) {
   const r = await fetch(`${process.env.SUPABASE_URL}/rest/v1/${path}`, { method, headers, body: body && JSON.stringify(body) });
   const data = await r.json().catch(() => null);
   if (!r.ok) {
-    const why = r.status === 401 || r.status === 403 ? 'Supabase rejected SUPABASE_SERVICE_KEY. In Vercel, use the Supabase secret key (sb_secret_...) or the service_role key, then redeploy.'
+    const msg = String(data?.message || data?.msg || '');
+    const why = /permission denied/i.test(msg) ? 'The server key works but has no table access yet. Run supabase/server-access.sql in Supabase.'
+      : r.status === 401 || r.status === 403 ? `Supabase rejected SUPABASE_SERVICE_KEY (${msg.slice(0, 60) || r.status}). In Vercel, use the Supabase secret key (sb_secret_...) or the service_role key, then redeploy.`
       : r.status === 404 ? 'A payments table is missing. Run supabase/payments.sql in Supabase.'
       : `Database error ${r.status}: ${String(data?.message || '').slice(0, 120)}`;
     throw Object.assign(new Error(why), { tell: true });

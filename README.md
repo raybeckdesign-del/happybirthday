@@ -22,7 +22,7 @@ Hosting: Vercel (the page and the two `api/` functions). Database and sign-in: S
 ### 1. Supabase: create the database
 1. In your Supabase project, open **SQL Editor** → **New query**.
 2. Paste the whole of `supabase/schema.sql` and click **Run**. It should say "Success. No rows returned."
-   (Already set up with an older version? Run `supabase/group-gifts.sql`, `supabase/friends.sql`, `supabase/circle-delete.sql`, `supabase/area.sql`, `supabase/payments.sql` and `supabase/friend-links.sql` the same way.)
+   (Already set up with an older version? Run `supabase/group-gifts.sql`, `supabase/friends.sql`, `supabase/circle-delete.sql`, `supabase/area.sql`, `supabase/payments.sql`, `supabase/friend-links.sql` and `supabase/server-access.sql` the same way.)
 
 ### 2. Vercel: put the app online
 1. In Vercel, click **Add New…** → **Project** and import the `happybirthday` repository from GitHub.

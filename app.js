@@ -63,6 +63,21 @@ function people(cid) {
 const giftLabel = g => g.kind === 'custom' || g.kind === 'local' ? (g.label || 'A gift') : (GIFTS.find(x => x[0] === g.kind)?.[1] || 'A gift');
 const byTime = (a, b) => a.at - b.at;
 const chainOf = id => Object.values(S.gifts).filter(g => g.chain === id).sort(byTime);
+// Every chain you're in, oldest gift first. A gift someone sent after receiving one
+// continues that chain, even if it was saved as a new chain.
+function allChains() {
+  const by = {};
+  Object.values(S.gifts).filter(g => !g.pot).forEach(g => (by[g.chain] ||= []).push(g));
+  const list = Object.values(by).map(c => c.sort(byTime)).sort((a, b) => a[0].at - b[0].at);
+  const out = [];
+  for (const c of list) {
+    const host = out.find(o => o.at(-1).to === c[0].from && o.at(-1).at <= c[0].at);
+    if (host) host.push(...c); else out.push(c);
+  }
+  return out.filter(c => c.some(g => g.from === S.uid || g.to === S.uid));
+}
+const waitingChain = () => allChains().find(c => c.at(-1).to === S.uid);
+const shortDate = t => { const d = new Date(t); return `${MON[d.getMonth()]} ${d.getDate()}`; };
 function chainLine(gs, next) {
   if (!gs.length) return '';
   const ids = [gs[0].from, ...gs.map(g => g.to)];
@@ -381,14 +396,19 @@ async function openPay(o) {
   const cd = make(P.FUNDING.CARD); if (cd.isEligible()) cd.render('#pp-card');
 }
 function vChains() {
-  const ids = [...new Set(Object.values(S.gifts).filter(g => g.from === S.uid || g.to === S.uid).map(g => g.chain))];
-  const chains = ids.map(chainOf).filter(c => c.length).sort((a, b) => b.length - a.length);
-  let h = `<div class="stack"><h1>Your chains</h1><p class="mute" style="margin:0;font-size:14px">Every gift you pass on keeps a chain going. Here's where yours have traveled.</p>`;
-  if (!chains.length) return h + `<div class="card" style="background:#e4deff"><h2>No chains yet</h2><p style="margin:6px 0 0;font-size:14px">Send someone a small gift and your first chain starts.</p></div></div>`;
-  return h + chains.map((c, i) => { const last = c.at(-1);
-    return `<div class="card" style="background:${['#e4deff', '#fff1d1', '#d7f2dd', '#c9e8ff'][i % 4]};border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:12px"><p style="margin:0;font:800 34px/1 'Bricolage Grotesque',sans-serif">${c.length} remembered</p>
-    <p style="margin:0;font-size:14px;font-weight:600">${c[0].from === S.uid ? 'You started this one' : `Started by ${esc(first(c[0].from))}`} on ${esc(new Date(c[0].at).toLocaleDateString())}</p>${chainLine(c)}
-    <p style="margin:0;font-size:12px;color:#4a4458">${last.to === S.uid ? 'Waiting on you: pass it on to keep it going.' : `Latest: ${esc(first(last.from))} remembered ${esc(first(last.to))}.`}</p></div>`; }).join('') + `</div>`;
+  const chains = allChains().sort((a, b) => (b.at(-1).to === S.uid) - (a.at(-1).to === S.uid) || b.at(-1).at - a.at(-1).at);
+  let h = `<div class="stack"><h1>Chains</h1><p class="mute" style="margin:0;font-size:14px">When someone sends you a gift, you send one to someone else. That's a chain. Here's how far yours have gone.</p>`;
+  if (!chains.length) return h + `<div class="card"><h2>No chains yet</h2><p class="mute" style="margin:6px 0 0;font-size:14px">Send someone a gift and your first chain starts.</p></div></div>`;
+  return h + chains.map(c => {
+    const last = c.at(-1), mine = last.to === S.uid, n = c.length;
+    const start = c[0].from === S.uid ? 'You started it' : `${esc(first(c[0].from))} started it`;
+    return `<div class="card" style="display:flex;flex-direction:column;gap:12px;${mine ? 'background:#e4deff;border:2px solid var(--vio)' : ''}">
+    ${mine ? `<p style="margin:0;font-weight:700;font-size:16px;color:var(--vio)">Your turn</p>` : ''}
+    ${chainLine(c, mine)}
+    <p style="margin:0;font-size:14px">${mine ? `${esc(first(last.from))} sent you a gift. Send one to someone else to keep it going.`
+      : `${last.from === S.uid ? 'You' : esc(first(last.from))} sent ${last.to === S.uid ? 'you' : esc(first(last.to))} a gift on ${esc(shortDate(last.at))}. Now it's ${esc(first(last.to))}'s turn.`}</p>
+    <p class="mute" style="margin:0;font-size:12px">${n} ${n === 1 ? 'gift' : 'gifts'} so far · ${start} on ${esc(shortDate(c[0].at))}</p>
+    ${mine ? `<button class="btn" data-act="send" data-chain="${esc(c[0].chain)}">Pass it on</button>` : ''}</div>`; }).join('') + `</div>`;
 }
 function vShop() {
   const ps = people(), who = S.shopFor && S.profiles[S.shopFor] ? S.shopFor : '';
@@ -650,7 +670,7 @@ document.addEventListener('submit', async e => {
       const c = S.compose, to = f.to.value; if (!to) return;
       const id = uuid(), amount = c.kind === 'local' ? Math.round(+f.amount.value) : 0;
       const label = c.kind === 'local' ? `$${amount} to spend at ${c.spot.name}` : c.kind === 'custom' ? f.label.value.trim() : '';
-      const r = await act(sb.from('gifts').insert({id, from_user: S.uid, to_user: to, kind: c.kind, label, note: f.note.value.trim(), amount, spot: c.kind === 'local' ? c.spot : null, chain: c.chain || id}));
+      const r = await act(sb.from('gifts').insert({id, from_user: S.uid, to_user: to, kind: c.kind, label, note: f.note.value.trim(), amount, spot: c.kind === 'local' ? c.spot : null, chain: c.chain || (!c.group && waitingChain()?.[0].chain) || id}));
       if (!r) return;
       const n = nextB(S.profiles[to]?.birthday);
       if (n && n.days <= 30 && !S.claims[to + '_' + n.year]) await act(sb.from('claims').insert({target: to, year: n.year, by_user: S.uid}));

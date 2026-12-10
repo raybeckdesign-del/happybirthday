@@ -404,6 +404,9 @@ function vMe() {
   <div class="two"><div class="card"><h2 style="font-size:30px">${reached}</h2><p class="mute" style="margin:0">${reached === 1 ? 'person' : 'people'} you've remembered</p></div><div class="card"><h2 style="font-size:30px">${got.length}</h2><p class="mute" style="margin:0">${got.length === 1 ? 'gift' : 'gifts'} you've received</p></div></div>
   ${myGiftsLink()}
   <h2>Your details</h2>${profileForm(S.profiles[S.uid], false)}
+  ${S.pp?.live ? '' : `<div class="card stack" style="gap:10px"><h2>Payment setup</h2><p class="mute" style="margin:0">Tests the Venmo/PayPal settings and shows which one needs fixing. Keys are never shown.</p>
+    <button class="btn line s" style="align-self:flex-start" data-act="paycheck">Check payment setup</button>
+    ${S.checks ? `<div class="list">${S.checks.map(c => `<div class="row" style="align-items:flex-start;gap:10px;padding:10px 0"><span aria-hidden="true" style="font-size:18px">${c.ok ? '✅' : '❌'}</span><div style="flex:1"><b style="display:block;font-weight:600;font-size:14px">${esc(c.item)}</b><span class="mute" style="font-size:13px;word-break:break-word">${esc(c.detail)}</span></div></div>`).join('')}</div>` : ''}</div>`}
   <button class="btn ghost" data-act="signout">Sign out</button>
   <p class="mute">Early version. Gifts are promises with a note; nobody is charged yet. People in your circles can see your name, birthday, claims and gifts.</p></div>`;
 }
@@ -538,6 +541,7 @@ document.addEventListener('click', async e => {
     if (c && confirm(`Leave the ${c.name} circle?`)) { if (await act(sb.from('members').delete().eq('circle_id', id).eq('user_id', S.uid), `You left ${c.name}.`)) { S.circle = null; render(); } } }
   if (a === 'pay') { const o = toPay().find(x => x.kind === t.dataset.kind && x.id === id); if (o) openPay(o); }
   if (a === 'paylater' || (a === 'paybg' && e.target === t)) closePay();
+  if (a === 'paycheck') { t.disabled = true; try { const j = await payApi({action: 'check'}); S.checks = j.checks || [{ok: false, item: 'Check', detail: j.error || 'No answer'}]; } catch (err) { S.checks = [{ok: false, item: 'Check', detail: err.message}]; } render(); }
   if (a === 'restart') { S.auth = 'start'; render(); }
   if (a === 'signout') { await sb.auth.signOut(); }
 });

@@ -87,16 +87,54 @@ async function markPaid(pay, capture, method) {
   else await db(`chips?pot=eq.${pay.ref}&user_id=eq.${pay.user_id}`, { method: 'PATCH', body: { paid_at: now } });
 }
 
+// Practice-mode self-check: tests each setting and says which one is wrong.
+// Shows only the kind of key, its length and its last 4 characters, never the key.
+function describeKey(k) {
+  if (!k) return 'missing';
+  const type = k.startsWith('sb_secret_') ? 'a secret key (sb_secret_)' : k.startsWith('sb_publishable_') ? 'a PUBLISHABLE key, which is the wrong one'
+    : k.startsWith('eyJ') ? 'a legacy JWT key (anon or service_role)' : 'not a Supabase key';
+  return `${type}, ${k.length} characters, ending in ...${k.slice(-4)}`;
+}
+async function checkSetup() {
+  const out = [];
+  const add = (ok, item, detail) => out.push({ ok, item, detail });
+  if (process.env.PAYPAL_ENV === 'live') { add(false, 'Self-check', 'Turned off in live mode.'); return { checks: out }; }
+  const url = String(process.env.SUPABASE_URL || '').trim(), key = env('SUPABASE_SERVICE_KEY');
+  add(!!url, 'SUPABASE_URL', url ? url.replace(/^https:\/\//, '') : 'missing');
+  add(key.startsWith('sb_secret_') || key.startsWith('eyJ'), 'SUPABASE_SERVICE_KEY', describeKey(key));
+  if (key.startsWith('eyJ')) {
+    try { const role = JSON.parse(Buffer.from(key.split('.')[1], 'base64url').toString()).role; add(role === 'service_role', 'Key role', role === 'service_role' ? 'service_role (right)' : `${role} (wrong: use service_role)`); } catch { add(false, 'Key role', 'unreadable key'); }
+  }
+  if (url && key) {
+    try {
+      const h = { apikey: key }; if (key.startsWith('eyJ')) h.Authorization = `Bearer ${key}`;
+      const r = await fetch(`${url}/rest/v1/payments?select=id&limit=1`, { headers: h });
+      const j = await r.json().catch(() => ({}));
+      add(r.ok, 'Supabase accepts the key', r.ok ? 'yes' : `no: ${hideKeys(j.message || r.status)}`);
+    } catch (e) { add(false, 'Supabase accepts the key', 'could not reach Supabase'); }
+  }
+  const cid = env('PAYPAL_CLIENT_ID'), sec = env('PAYPAL_CLIENT_SECRET');
+  add(!!cid, 'PAYPAL_CLIENT_ID', cid ? `${cid.length} characters, ending in ...${cid.slice(-4)}` : 'missing');
+  add(!!sec, 'PAYPAL_CLIENT_SECRET', sec ? `${sec.length} characters, ending in ...${sec.slice(-4)}` : 'missing');
+  add(process.env.PAYPAL_ENV === 'sandbox', 'PAYPAL_ENV', process.env.PAYPAL_ENV ? `"${process.env.PAYPAL_ENV}"` : 'missing (should be sandbox)');
+  if (cid && sec) {
+    try { await paypalToken(); add(true, 'PayPal accepts the keys', 'yes'); }
+    catch (e) { add(false, 'PayPal accepts the keys', `no: ${e.tell ? e.message : 'could not reach PayPal'}`); }
+  }
+  return { checks: out };
+}
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST' });
-  if (!process.env.PAYPAL_CLIENT_ID || !process.env.PAYPAL_CLIENT_SECRET || !process.env.SUPABASE_SERVICE_KEY)
+  if ((req.body || {}).action !== 'check' && (!env('PAYPAL_CLIENT_ID') || !env('PAYPAL_CLIENT_SECRET') || !env('SUPABASE_SERVICE_KEY')))
     return res.status(500).json({ error: 'Payments are not set up yet.' });
   let user;
   try { user = await signedInUser(req); } catch { user = null; }
   if (!user) return res.status(401).json({ error: 'Sign in to pay.' });
 
   const { action, kind, id, orderID } = req.body || {};
+  if (action === 'check') return res.status(200).json(await checkSetup());
   try {
     if (action === 'create') {
       const owed = await whatIsOwed(user, kind, id);

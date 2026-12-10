@@ -4,7 +4,7 @@
 //
 // POST /api/pay {action: "create", kind: "gift"|"chip", id}  -> {orderID}
 // POST /api/pay {action: "capture", orderID}                  -> {ok: true}
-// The amount always comes from the database, never from the browser.
+// The amount always comes from the database, never from the browser. A service fee is added on top (api/_fee.js).
 
 // Keys pasted into Vercel sometimes pick up spaces or line breaks; keys never contain them.
 const env = name => String(process.env[name] || '').replace(/\s+/g, '');
@@ -13,6 +13,7 @@ const hideKeys = t => String(t).replace(/"[^"]*"|'[^']*'/g, '[hidden]').replace(
 
 import { cardsOn, catalog, deliverCard, checkCards } from './_cards.js';
 import { db, signedInUser } from './_db.js';
+import { feeCents } from './_fee.js';
 
 const PP = () => (process.env.PAYPAL_ENV === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com');
 
@@ -122,6 +123,8 @@ export default async function handler(req, res) {
     if (action === 'create') {
       const owed = await whatIsOwed(user, kind, id);
       if (!owed) return res.status(400).json({ error: 'Nothing to pay for here, or it is already paid.' });
+      const fee = feeCents(owed.amount), total = ((owed.amount * 100 + fee) / 100).toFixed(2);
+      const label = fee ? `${owed.label} (includes $${(fee / 100).toFixed(2)} service fee)` : owed.label;
       const r = await paypal('/v2/checkout/orders', {
         intent: 'CAPTURE',
         // Gifts are digital: no shipping address, and show our name instead of the PayPal app's.
@@ -130,13 +133,13 @@ export default async function handler(req, res) {
         ...(source === 'venmo' || source === 'paypal'
           ? { payment_source: { [source]: { experience_context: { brand_name: 'Happy Birthday', shipping_preference: 'NO_SHIPPING', user_action: 'PAY_NOW' } } } } : {}),
         purchase_units: [{
-          amount: { currency_code: 'USD', value: owed.amount.toFixed(2) },
-          description: owed.label.slice(0, 127),
+          amount: { currency_code: 'USD', value: total },
+          description: label.slice(0, 127),
           custom_id: `${kind}:${id}`,
         }],
       });
       if (!r.ok) { console.error('create order', r.status, JSON.stringify(r.data).slice(0, 400)); return res.status(502).json({ error: `PayPal could not start the payment: ${String(r.data?.details?.[0]?.description || r.data?.message || r.status).slice(0, 160)}` }); }
-      await db('payments', { method: 'POST', body: { id: r.data.id, user_id: user.id, kind, ref: id, amount: owed.amount } });
+      await db('payments', { method: 'POST', body: { id: r.data.id, user_id: user.id, kind, ref: id, amount: owed.amount, ...(fee ? { fee_cents: fee } : {}) } });
       return res.status(200).json({ orderID: r.data.id });
     }
 
@@ -149,7 +152,7 @@ export default async function handler(req, res) {
       if (!r.ok && r.data?.details?.[0]?.issue === 'ORDER_ALREADY_CAPTURED') r = await paypal(`/v2/checkout/orders/${orderID}`);
       const cap = r.data?.purchase_units?.[0]?.payments?.captures?.[0];
       const paidOk = r.ok && r.data.status === 'COMPLETED' && cap?.status === 'COMPLETED'
-        && cap.amount?.currency_code === 'USD' && Number(cap.amount.value) === pay.amount;
+        && cap.amount?.currency_code === 'USD' && Math.round(Number(cap.amount.value) * 100) === pay.amount * 100 + (pay.fee_cents || 0);
       if (!paidOk) {
         console.error('capture', r.status, JSON.stringify(r.data).slice(0, 400));
         const declined = r.data?.details?.[0]?.issue === 'INSTRUMENT_DECLINED';

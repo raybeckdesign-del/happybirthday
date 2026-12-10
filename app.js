@@ -482,6 +482,11 @@ function schedCard(sch, closable) {
 function toPayCard(owe, closable) {
   return `<div class="card stack" style="gap:10px;background:#e6f7ee;color:#0e5a34;position:relative"><h2 style="color:var(--ink);padding-right:30px">To pay</h2>${closable ? xBtn('topay', '#0e5a34') : ''}${owe.map(o => `<div class="row" style="gap:8px"><span style="flex:1;font-size:14px">${esc(o.label)}</span><button class="btn s" data-act="pay" data-kind="${o.kind}" data-id="${esc(o.id)}">Pay $${o.amount}</button></div>`).join('')}</div>`;
 }
+// Service fee on top of each payment, set on the server (api/_fee.js). Amounts in cents.
+const feeOf = a => (S.fee?.pct > 0 || S.fee?.flat > 0 ? Math.max(Math.round(S.fee.min * 100), Math.round((S.fee.flat || 0) * 100 + a * S.fee.pct)) : 0);
+const usd = c => '$' + (c % 100 ? (c / 100).toFixed(2) : c / 100);
+const totalOf = a => usd(a * 100 + feeOf(a));
+const feeNote = () => !feeOf(1) ? '' : S.fee.flat > 0 ? ` A service fee of ${S.fee.pct ? S.fee.pct + '% + ' : ''}${usd(Math.round(S.fee.flat * 100))} is added.` : ` A ${S.fee.pct}% service fee (at least ${usd(Math.round(S.fee.min * 100))}) is added.`;
 function toPay() {
   const out = [];
   for (const g of Object.values(S.gifts)) if (g.from === S.uid && !g.pot && g.amount > 0 && !g.paid) out.push({kind: 'gift', id: g.id, amount: g.amount, label: `${g.label} for ${first(g.to)}`});
@@ -542,8 +547,8 @@ function cardBox(g) {
 function closePay() { $('#paysheet').innerHTML = ''; }
 async function openPay(o) {
   $('#paysheet').innerHTML = `<div class="sheet" data-act="paybg"><div class="pay stack" role="dialog" aria-modal="true" aria-label="Pay">
-    <div class="row" style="justify-content:space-between"><h2 style="font-size:22px">Pay $${o.amount}</h2><button type="button" class="btn ghost s" data-act="paylater">Pay later</button></div>
-    <div class="card" style="background:#e6f7ee;color:#0e5a34"><p style="margin:0;font-size:15px;font-weight:600">${esc(o.label)}</p></div>
+    <div class="row" style="justify-content:space-between"><h2 style="font-size:22px">Pay ${totalOf(o.amount)}</h2><button type="button" class="btn ghost s" data-act="paylater">Pay later</button></div>
+    <div class="card" style="background:#e6f7ee;color:#0e5a34"><p style="margin:0;font-size:15px;font-weight:600">${esc(o.label)}</p>${feeOf(o.amount) ? `<div style="margin-top:8px;font-size:14px;display:grid;grid-template-columns:1fr auto;gap:2px 12px"><span>Gift</span><span>${usd(o.amount * 100)}</span><span>Service fee</span><span>${usd(feeOf(o.amount))}</span><b style="font-weight:600">Total</b><b style="font-weight:600">${totalOf(o.amount)}</b></div>` : ''}</div>
     <div id="pp-venmo"></div><div id="pp-paypal"></div><div id="pp-card"></div>
     <p class="mute" id="pp-note" style="margin:0">${S.pp.live ? 'You pay Happy Birthday through Venmo or PayPal.' : 'Practice mode: use a PayPal sandbox test account. No real money moves.'}</p></div></div>`;
   let lastErr = '';
@@ -556,7 +561,7 @@ async function openPay(o) {
       try {
         const j = await payApi({action: 'capture', orderID: d.orderID});
         if (j.retry) { flash(j.error); return actions.restart(); }
-        closePay(); flash(`Paid $${o.amount}${j.method === 'venmo' ? ' with Venmo' : ''}. Thank you!`); await load();
+        closePay(); flash(`Paid ${totalOf(o.amount)}${j.method === 'venmo' ? ' with Venmo' : ''}. Thank you!`); await load();
       } catch (e) { flash(e.message); }
     },
     onError: err => { console.error(err); flash(lastErr || 'The payment did not go through. Try again.'); },
@@ -652,7 +657,7 @@ function vSheet() {
     ${kind === 'custom' ? `<div><label for="gl">What is it?</label><input id="gl" name="label" required maxlength="60" placeholder="Concert tickets, a new mug…" value="${esc(c.label || '')}"></div>` : ''}
     ${whenPick(c)}
     <div><label for="gn">Note</label><textarea id="gn" name="note" maxlength="280" placeholder="Thinking of you!">${esc(c.note || '')}</textarea></div>
-    <p class="mute" style="margin:0">${c.spot?.product && S.cardsOn ? `You'll pay with Venmo or PayPal next. Then they get a real ${esc(c.spot.name)} gift card.` : S.payOn && kind === 'local' ? 'You\'ll pay with Venmo or PayPal next.' : 'Early version: no money changes hands yet. This is a promise you make good on.'}</p>
+    <p class="mute" style="margin:0">${c.spot?.product && S.cardsOn ? `You'll pay with Venmo or PayPal next.${feeNote()} Then they get a real ${esc(c.spot.name)} gift card.` : S.payOn && kind === 'local' ? `You'll pay with Venmo or PayPal next.${feeNote()}` : 'Early version: no money changes hands yet. This is a promise you make good on.'}</p>
     ${c.group ? `<p class="mute" style="margin:0">Your circle sees it on their Home screen and can chip in. ${esc(c.to ? first(c.to) : 'They')} won't see it until you send it.</p>` : ''}
     <button class="btn">${c.chain ? 'Pass it on' : c.group ? 'Start group gift' : 'Send'}</button></form></div>`;
 }
@@ -933,6 +938,7 @@ addEventListener('hashchange', route);
     sb = window.supabase.createClient(cfg.url, cfg.anonKey);
     S.pp = cfg.paypal || null;
     S.tc = cfg.cards || null;
+    S.fee = cfg.fee || null;
     S.photoBase = cfg.url.replace(/\/$/, '') + '/storage/v1/object/public/avatars/';
   } catch (e) {
     S.failed = 'The app is not set up yet: add SUPABASE_URL and SUPABASE_ANON_KEY in Vercel, then redeploy.'; render(); return;

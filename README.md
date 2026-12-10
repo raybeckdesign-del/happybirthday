@@ -86,3 +86,15 @@ Run `supabase/notifications.sql` once. Then:
 - When sending, choose **When → On their birthday**. It's paid now and appears the morning of their birthday. Until then only the sender sees it (and can cancel it if it isn't paid).
 - Phone notifications use Web Push. On iPhone they work once the app is added to the Home Screen (Share → Add to Home Screen). The signing keys are made from `SUPABASE_SERVICE_KEY`, so there's nothing else to set up.
 - `vercel.json` runs `/api/push` every morning (13:00 UTC) to deliver scheduled gifts. Optional: set `CRON_SECRET` in Vercel so only Vercel can run it.
+
+## Service fee
+
+Every payment adds a service fee on top of the gift; the person receiving it still gets the full gift.
+Run `supabase/fees.sql` once in Supabase. Set the fee in Vercel → Settings → Environment Variables, then redeploy:
+
+- `FEE_PERCENT`: percent of the gift (default 10)
+- `FEE_FLAT`: dollars added to every payment (default 0)
+- `FEE_MIN`: the smallest fee in dollars (default 1.50)
+
+Fee = the bigger of `FEE_MIN` and `FEE_FLAT + FEE_PERCENT% of the gift`. Set `FEE_PERCENT` and `FEE_FLAT` to 0 to turn it off.
+Each payment's fee is saved in `payments.fee_cents`; `supabase/fees.sql` has a query that totals them by month.

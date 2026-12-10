@@ -22,6 +22,7 @@ export async function db(path, { method = 'GET', body, prefer } = {}) {
     const msg = String(data?.message || data?.msg || '');
     const why = /permission denied/i.test(msg) ? 'The server key works but has no table access yet. Run supabase/server-access.sql in Supabase.'
       : r.status === 401 || r.status === 403 ? `Supabase rejected SUPABASE_SERVICE_KEY (${msg.slice(0, 60) || r.status}). In Vercel, use the Supabase secret key (sb_secret_...) or the service_role key, then redeploy.`
+      : /fee_cents/.test(msg) ? 'The service fee column is missing. Run supabase/fees.sql in Supabase.'
       : r.status === 404 ? (path.startsWith('gift_cards') ? 'The gift card table is missing. Run supabase/gift-cards.sql in Supabase.' : /^(notifications|push_subs|rpc\/deliver)/.test(path) ? 'Notifications are not set up. Run supabase/notifications.sql in Supabase.' : 'A payments table is missing. Run supabase/payments.sql in Supabase.')
       : `Database error ${r.status}: ${String(data?.message || '').slice(0, 120)}`;
     throw Object.assign(new Error(why), { tell: true });

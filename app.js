@@ -19,7 +19,7 @@ const TABS = ['home', 'circle', 'chains', 'shop', 'me', 'wallet'];
 const GOALS = [30, 50, 60, 100, 150];
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (_) { return null; } };
 
-const S = {uid: null, email: '', profiles: {}, circles: {}, members: {}, claims: {}, gifts: {}, pots: {}, chips: {}, potsOff: true, friends: {}, friendsOff: true, findQ: '', found: null, pendingAdd: store('hb-add'), pendingFriend: store('hb-friend'), areaOn: false, pp: null, payOn: false, loaded: false, tab: 'home', open: null,
+const S = {uid: null, email: '', profiles: {}, circles: {}, members: {}, claims: {}, gifts: {}, pots: {}, chips: {}, potsOff: true, friends: {}, friendsOff: true, findQ: '', found: null, pendingAdd: store('hb-add'), pendingFriend: store('hb-friend'), areaOn: false, photoOn: false, photoBase: '', pp: null, payOn: false, loaded: false, tab: 'home', open: null,
   pendingJoin: store('hb-join'), failed: '', circle: null, shopFor: '', compose: null, auth: 'start',
   zip: store('hb-zip') || '', stype: 'any', q: '', places: null, searching: false, searchErr: ''};
 let sb = null, potCh = null;
@@ -31,7 +31,9 @@ const tint = id => TINTS[[...String(id)].reduce((a, c) => a + c.charCodeAt(0), 0
 const nm = uid => uid === S.uid ? 'You' : (S.profiles[uid]?.name || 'Someone');
 const first = uid => uid === S.uid ? 'You' : nm(uid).split(' ')[0];
 const ini = uid => (S.profiles[uid]?.name || '?').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
-const av = (uid, size) => `<div class="av" style="background:${uid === S.uid ? 'var(--sun)' : tint(uid)}${size ? `;width:${size}px;height:${size}px;font-size:${Math.round(size / 3)}px` : ''}" aria-hidden="true">${esc(ini(uid))}</div>`;
+// Only show photos stored in this app's own photo folder.
+const photo = uid => { const u = S.profiles[uid]?.avatar; return u && S.photoBase && u.startsWith(S.photoBase) ? u : ''; };
+const av = (uid, size) => `<div class="av" style="background:${uid === S.uid ? 'var(--sun)' : tint(uid)}${size ? `;width:${size}px;height:${size}px;font-size:${Math.round(size / 3)}px` : ''}" aria-hidden="true">${photo(uid) ? `<img src="${esc(photo(uid))}" alt="" loading="lazy">` : esc(ini(uid))}</div>`;
 function nextB(md) {
   if (!md) return null;
   const [m, d] = md.split('-').map(Number);
@@ -102,6 +104,7 @@ async function load() {
     S.chips = Object.fromEntries(ch.data.map(r => [r.pot + '_' + r.user_id, {pot: r.pot, uid: r.user_id, amount: r.amount, note: r.note, paid: !!r.paid_at, at: Date.parse(r.created_at)}]));
   }
   S.areaOn = !(await sb.from('profiles').select('area').limit(1)).error;
+  S.photoOn = !(await sb.from('profiles').select('avatar').limit(1)).error;
   S.payOn = !!S.pp && !(await sb.from('gifts').select('paid_at').limit(1)).error;
   const fr = await sb.rpc('my_friends');
   S.friendsOff = !!fr.error;
@@ -400,8 +403,9 @@ function vMe() {
   const sent = Object.values(S.gifts).filter(g => g.from === S.uid), got = Object.values(S.gifts).filter(g => g.to === S.uid);
   const reached = new Set(sent.map(g => g.to)).size;
   return `<div class="stack"><button class="btn line s" style="align-self:flex-start;border-color:#c9c1e6;color:var(--ink)" data-act="home">Back</button>
-  <div class="row">${av(S.uid, 64)}<div><h1>${esc(S.profiles[S.uid].name)}</h1><p class="mute" style="margin:0">${S.profiles[S.uid].username ? '@' + esc(S.profiles[S.uid].username) + ' · ' : ''}${esc(S.email)}</p></div></div>
+  <div class="row">${S.photoOn ? `<label for="photo" style="cursor:pointer;position:relative" title="Change your photo">${av(S.uid, 72)}<span aria-hidden="true" style="position:absolute;right:-2px;bottom:-2px;width:26px;height:26px;border-radius:50%;background:var(--vio);color:#fff;display:grid;place-items:center;font-size:15px;border:2px solid #fff">+</span></label><input id="photo" type="file" accept="image/*" hidden>` : av(S.uid, 64)}<div><h1>${esc(S.profiles[S.uid].name)}</h1><p class="mute" style="margin:0">${S.profiles[S.uid].username ? '@' + esc(S.profiles[S.uid].username) + ' · ' : ''}${esc(S.email)}</p></div></div>
   <div class="two"><div class="card"><h2 style="font-size:30px">${reached}</h2><p class="mute" style="margin:0">${reached === 1 ? 'person' : 'people'} you've remembered</p></div><div class="card"><h2 style="font-size:30px">${got.length}</h2><p class="mute" style="margin:0">${got.length === 1 ? 'gift' : 'gifts'} you've received</p></div></div>
+  ${S.photoOn ? `<div class="row" style="gap:8px"><label for="photo" class="btn line s" style="border-color:#c9c1e6;color:var(--ink);cursor:pointer;display:inline-grid;place-items:center">${photo(S.uid) ? 'Change photo' : 'Add a photo'}</label>${photo(S.uid) ? `<button class="btn ghost s" data-act="nophoto">Remove photo</button>` : ''}</div>` : ''}
   ${myGiftsLink()}
   <h2>Your details</h2>${profileForm(S.profiles[S.uid], false)}
   ${S.pp?.live ? '' : `<div class="card stack" style="gap:10px"><h2>Payment setup</h2><p class="mute" style="margin:0">Tests the Venmo/PayPal settings and shows which one needs fixing. Keys are never shown.</p>
@@ -500,6 +504,39 @@ function pickFor(uid) {
   const area = uid && S.profiles[uid]?.area;
   if (area) { S.zip = area; S.q = ''; S.stype = 'any'; searchPlaces(); } else render();
 }
+/* ---------- profile photo ---------- */
+// Shrink to a 400px square JPEG in the browser: small, fast, and it drops hidden details like location.
+function squarePhoto(file) {
+  return new Promise((ok, fail) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const side = Math.min(img.naturalWidth, img.naturalHeight), out = 400, c = document.createElement('canvas');
+      c.width = c.height = out;
+      c.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, out, out);
+      URL.revokeObjectURL(url);
+      c.toBlob(b => b ? ok(b) : fail(new Error('image')), 'image/jpeg', 0.85);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); fail(new Error('image')); };
+    img.src = url;
+  });
+}
+function removePhotoFile(url) {
+  if (!url || !S.photoBase || !url.startsWith(S.photoBase)) return;
+  sb.storage.from('avatars').remove([url.slice(S.photoBase.length)]).catch(() => {});
+}
+async function uploadPhoto(file) {
+  if (!file) return;
+  if (!/^image\//.test(file.type)) { flash('Choose a photo.'); return; }
+  flash('Uploading your photo…');
+  let blob;
+  try { blob = await squarePhoto(file); } catch (_) { flash('That photo could not be opened. Try a JPG or PNG.'); return; }
+  const path = `${S.uid}/${Date.now()}.jpg`, old = S.profiles[S.uid]?.avatar;
+  const up = await sb.storage.from('avatars').upload(path, blob, {contentType: 'image/jpeg', upsert: false});
+  if (up.error) { console.error(up.error); flash('The photo did not upload. Please try again.'); return; }
+  const url = sb.storage.from('avatars').getPublicUrl(path).data.publicUrl;
+  if (await act(sb.from('profiles').update({avatar: url}).eq('id', S.uid), 'Looking good!')) removePhotoFile(old);
+}
+document.addEventListener('change', e => { if (e.target.id === 'photo') { uploadPhoto(e.target.files[0]); e.target.value = ''; } });
 const go = tab => { S.open = null; if (location.hash === '#' + tab) { S.tab = tab; render(); } else location.hash = tab; };
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-act]'); if (!t) return;
@@ -542,6 +579,7 @@ document.addEventListener('click', async e => {
   if (a === 'pay') { const o = toPay().find(x => x.kind === t.dataset.kind && x.id === id); if (o) openPay(o); }
   if (a === 'paylater' || (a === 'paybg' && e.target === t)) closePay();
   if (a === 'paycheck') { t.disabled = true; try { const j = await payApi({action: 'check'}); S.checks = j.checks || [{ok: false, item: 'Check', detail: j.error || 'No answer'}]; } catch (err) { S.checks = [{ok: false, item: 'Check', detail: err.message}]; } render(); }
+  if (a === 'nophoto') { const old = S.profiles[S.uid]?.avatar; if (await act(sb.from('profiles').update({avatar: null}).eq('id', S.uid), 'Photo removed.')) removePhotoFile(old); }
   if (a === 'restart') { S.auth = 'start'; render(); }
   if (a === 'signout') { await sb.auth.signOut(); }
 });
@@ -631,6 +669,7 @@ addEventListener('hashchange', route);
     if (!r.ok) throw new Error(cfg.error || 'config');
     sb = window.supabase.createClient(cfg.url, cfg.anonKey);
     S.pp = cfg.paypal || null;
+    S.photoBase = cfg.url.replace(/\/$/, '') + '/storage/v1/object/public/avatars/';
   } catch (e) {
     S.failed = 'The app is not set up yet: add SUPABASE_URL and SUPABASE_ANON_KEY in Vercel, then redeploy.'; render(); return;
   }

@@ -11,6 +11,8 @@ const env = name => String(process.env[name] || '').replace(/\s+/g, '');
 // Never show a key in an error message.
 const hideKeys = t => String(t).replace(/"[^"]*"|'[^']*'/g, '[hidden]').replace(/sb_secret_\S*|sb_publishable_\S*|eyJ[\w.-]{20,}/g, '[hidden]');
 
+import { cardsOn, catalog, deliverCard, checkCards } from './_cards.js';
+
 const PP = () => (process.env.PAYPAL_ENV === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com');
 
 async function signedInUser(req) {
@@ -23,9 +25,9 @@ async function signedInUser(req) {
 }
 
 // Database calls as the server (bypasses row rules, so every check is done here).
-async function db(path, { method = 'GET', body } = {}) {
+async function db(path, { method = 'GET', body, prefer } = {}) {
   const key = env('SUPABASE_SERVICE_KEY');
-  const headers = { apikey: key, 'Content-Type': 'application/json', Prefer: 'return=representation' };
+  const headers = { apikey: key, 'Content-Type': 'application/json', Prefer: prefer || 'return=representation' };
   if (key.startsWith('eyJ')) headers.Authorization = `Bearer ${key}`; // older service_role keys
   const r = await fetch(`${process.env.SUPABASE_URL}/rest/v1/${path}`, { method, headers, body: body && JSON.stringify(body) });
   const data = await r.json().catch(() => null);
@@ -33,7 +35,7 @@ async function db(path, { method = 'GET', body } = {}) {
     const msg = String(data?.message || data?.msg || '');
     const why = /permission denied/i.test(msg) ? 'The server key works but has no table access yet. Run supabase/server-access.sql in Supabase.'
       : r.status === 401 || r.status === 403 ? `Supabase rejected SUPABASE_SERVICE_KEY (${msg.slice(0, 60) || r.status}). In Vercel, use the Supabase secret key (sb_secret_...) or the service_role key, then redeploy.`
-      : r.status === 404 ? 'A payments table is missing. Run supabase/payments.sql in Supabase.'
+      : r.status === 404 ? (path.startsWith('gift_cards') ? 'The gift card table is missing. Run supabase/gift-cards.sql in Supabase.' : 'A payments table is missing. Run supabase/payments.sql in Supabase.')
       : `Database error ${r.status}: ${String(data?.message || '').slice(0, 120)}`;
     throw Object.assign(new Error(why), { tell: true });
   }
@@ -67,8 +69,14 @@ async function paypal(path, body, extra = {}) {
 async function whatIsOwed(user, kind, id) {
   if (!/^[0-9a-f-]{36}$/i.test(String(id))) return null;
   if (kind === 'gift') {
-    const [g] = await db(`gifts?id=eq.${id}&select=id,from_user,amount,label,paid_at`);
+    const [g] = await db(`gifts?id=eq.${id}&select=id,from_user,amount,label,paid_at,spot`);
     if (!g || g.from_user !== user.id || g.paid_at || !(g.amount > 0)) return null;
+    // A brand gift card: make sure it can actually be bought before taking any money.
+    if (g.spot?.product && cardsOn()) {
+      const b = (await catalog()).find(p => p.id === g.spot.product);
+      if (!b) throw Object.assign(new Error('That gift card brand is not available right now. Pick another one.'), { tell: true, plain: true });
+      if (!(g.amount >= b.min && g.amount <= b.max)) throw Object.assign(new Error(`${b.name} gift cards are $${b.min} to $${b.max}.`), { tell: true, plain: true });
+    }
     return { amount: g.amount, label: g.label || 'A gift' };
   }
   if (kind === 'chip') {
@@ -121,6 +129,7 @@ async function checkSetup() {
     try { await paypalToken(); add(true, 'PayPal accepts the keys', 'yes'); }
     catch (e) { add(false, 'PayPal accepts the keys', `no: ${e.tell ? e.message : 'could not reach PayPal'}`); }
   }
+  await checkCards(add);
   return { checks: out };
 }
 
@@ -174,10 +183,28 @@ export default async function handler(req, res) {
       }
       const method = r.data.payment_source ? Object.keys(r.data.payment_source)[0] : 'paypal';
       await markPaid(pay, cap, method);
+      // A brand gift: buy the real gift card now. If that fails, the payment still counts
+      // and the card is retried when the recipient opens the gift.
+      if (pay.kind === 'gift' && cardsOn()) await deliverCard(db, pay.ref).catch(e => console.error('card', hideKeys(e?.message || e)));
       return res.status(200).json({ ok: true, method });
+    }
+    if (action === 'catalog') {
+      if (!cardsOn()) return res.status(200).json({ brands: [] });
+      return res.status(200).json({ brands: await catalog() });
+    }
+
+    // The recipient (or sender) asks again for a paid brand gift's card, e.g. after a hiccup.
+    if (action === 'card') {
+      if (!/^[0-9a-f-]{36}$/i.test(String(id))) return res.status(400).json({ error: 'Bad gift.' });
+      const [g] = await db(`gifts?id=eq.${id}&select=from_user,to_user`);
+      if (!g || (g.to_user !== user.id && g.from_user !== user.id)) return res.status(404).json({ error: 'Gift not found.' });
+      const c = cardsOn() ? await deliverCard(db, id) : null;
+      // Only the recipient ever gets the link.
+      return res.status(200).json({ status: c?.status || 'none', link: g.to_user === user.id && c?.status === 'ready' ? c.link : undefined });
     }
     return res.status(400).json({ error: 'Unknown action.' });
   } catch (e) {
+    if (e.plain) return res.status(400).json({ error: e.message });
     console.error('pay failed', hideKeys(e?.stack || e));
     const detail = process.env.PAYPAL_ENV === 'live' ? '' : ` (${hideKeys(e?.message || e).slice(0, 160)})`; // practice mode only
     return res.status(500).json({ error: e.tell ? `Payment setup problem: ${e.message}` : `Something went wrong with the payment. You were not charged; try again.${detail}` });

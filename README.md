@@ -22,7 +22,7 @@ Hosting: Vercel (the page and the two `api/` functions). Database and sign-in: S
 ### 1. Supabase: create the database
 1. In your Supabase project, open **SQL Editor** → **New query**.
 2. Paste the whole of `supabase/schema.sql` and click **Run**. It should say "Success. No rows returned."
-   (Already set up with an older version? Run `supabase/group-gifts.sql`, `supabase/friends.sql`, `supabase/circle-delete.sql`, `supabase/area.sql`, `supabase/payments.sql`, `supabase/friend-links.sql`, `supabase/server-access.sql` and `supabase/photos.sql` the same way.)
+   (Already set up with an older version? Run `supabase/group-gifts.sql`, `supabase/friends.sql`, `supabase/circle-delete.sql`, `supabase/area.sql`, `supabase/payments.sql`, `supabase/friend-links.sql`, `supabase/server-access.sql`, `supabase/photos.sql` and `supabase/gift-cards.sql` the same way.)
 
 ### 2. Vercel: put the app online
 1. In Vercel, click **Add New…** → **Project** and import the `happybirthday` repository from GitHub.
@@ -66,3 +66,14 @@ Paying for money gifts and group gift shares runs through PayPal Checkout, which
 | `SUPABASE_SERVICE_KEY` | Supabase → Project Settings → API Keys → secret key. Server only: lets `api/pay.js` mark things paid. |
 
 Also run `supabase/payments.sql` once. The amount charged always comes from the database, and only the server can mark a gift or chip-in paid.
+
+### Real brand gift cards (Tremendous)
+
+The gift shop's **Brand gift cards** section appears once payments work and these are set:
+
+| Name | Value |
+|---|---|
+| `TREMENDOUS_API_KEY` | tremendous.com → Team settings → Developers → API key. Use a **sandbox** key while testing. Server only. |
+| `TREMENDOUS_ENV` | Leave unset (sandbox, pretend cards). Set to `live` only once Tremendous has approved the app and the account has money in it. |
+
+Also run `supabase/gift-cards.sql` once. After a brand gift is paid, `api/pay.js` buys the card from Tremendous (paid from the Tremendous balance) and saves its redeem link. Only the person who received the gift can read that link. Ordering is safe to repeat: the same gift never buys two cards.

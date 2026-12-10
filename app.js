@@ -23,6 +23,10 @@ const S = {uid: null, email: '', profiles: {}, circles: {}, members: {}, claims:
   pendingJoin: store('hb-join'), failed: '', circle: null, shopFor: '', compose: null, auth: 'start',
   zip: store('hb-zip') || '', stype: 'any', q: '', places: null, searching: false, searchErr: ''};
 let sb = null, potCh = null;
+// Real brand gift cards (Tremendous). S.tc = server says they're set up; S.cardsOn = table exists too.
+Object.assign(S, {tc: null, cardsOn: false, cards: {}, brands: null, brandsErr: '', brandQ: '', cardAsked: {}});
+const FEATURED = ['Amazon', 'YETI', 'Starbucks', 'Target', 'Barnes & Noble', 'DoorDash', 'Uber Eats', 'Sephora', 'Nike', 'Home Depot', 'Lowe', 'Chipotle', 'Best Buy', 'Apple'];
+const isCard = g => !!g?.spot?.product;
 const AREA = /^[A-Za-z0-9][A-Za-z0-9 ,.'-]{2,39}$/;
 const slug = n => (n.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '').slice(0, 14) || 'friend');
 
@@ -121,12 +125,17 @@ async function load() {
   S.areaOn = !(await sb.from('profiles').select('area').limit(1)).error;
   S.photoOn = !(await sb.from('profiles').select('avatar').limit(1)).error;
   S.payOn = !!S.pp && !(await sb.from('gifts').select('paid_at').limit(1)).error;
+  if (S.tc && S.payOn) {
+    const gc = await sb.from('gift_cards').select('gift,status,link');
+    S.cardsOn = !gc.error;
+    if (S.cardsOn) S.cards = Object.fromEntries(gc.data.map(r => [r.gift, {status: r.status, link: r.link}]));
+  }
   const fr = await sb.rpc('my_friends');
   S.friendsOff = !!fr.error;
   if (!S.friendsOff) S.friends = Object.fromEntries((fr.data || []).map(r => [r.other, {uid: r.other, name: r.name, username: r.username, status: r.status, incoming: r.incoming}]));
   if (!potCh && !(S.potsOff && S.friendsOff)) {
     potCh = sb.channel('hb-more');
-    for (const table of [...(S.potsOff ? [] : ['pots', 'chips']), ...(S.friendsOff ? [] : ['friendships'])]) potCh.on('postgres_changes', {event: '*', schema: 'public', table}, soon);
+    for (const table of [...(S.potsOff ? [] : ['pots', 'chips']), ...(S.friendsOff ? [] : ['friendships']), ...(S.cardsOn ? ['gift_cards'] : [])]) potCh.on('postgres_changes', {event: '*', schema: 'public', table}, soon);
     potCh.subscribe();
   }
   S.loaded = true;
@@ -250,10 +259,10 @@ function vGift(g) {
   const others = people().filter(p => !from.includes(p.uid)), gs = allChains().find(c => c.includes(g)) || chainOf(g.chain), next = others.find(p => !p.claim) || others[0];
   let h = `<div class="stack"><button class="btn line s" style="align-self:flex-start;border-color:#c9c1e6;color:var(--ink)" data-act="close">Back</button>
   <div class="card" style="background:#ffe3de;border-radius:24px;padding:22px;display:flex;flex-direction:column;gap:10px"><p class="tag" style="color:#6b2a20">From ${esc(from.length > 1 ? names(from) : nm(g.from))}</p><h1 style="font-size:26px">${esc(giftLabel(g))}</h1>${g.note ? `<p style="margin:0;font-size:15px;line-height:1.45">“${esc(g.note)}”</p>` : ''}
-  ${g.spot?.address ? `<p style="margin:0;font-size:13px">Spend it at ${esc(g.spot.name)}, ${esc(g.spot.address)}</p>` : ''}
+  ${g.spot?.address && !isCard(g) ? `<p style="margin:0;font-size:13px">Spend it at ${esc(g.spot.name)}, ${esc(g.spot.address)}</p>` : ''}
   ${cs.length > 1 ? `<div style="border-radius:14px;background:#fff;padding:4px 12px">${cs.map(c => `<div class="row" style="padding:8px 0;font-size:13px;gap:8px"><b style="font-weight:600">${esc(first(c.uid))}</b><span style="flex:1;color:#4a4458">${c.note ? '“' + esc(c.note) + '”' : ''}</span><span>$${c.amount}</span></div>`).join('')}</div>` : ''}
-  ${mine && g.code ? `<div style="border-radius:14px;background:#1b1530;color:#fff;padding:12px;display:flex;justify-content:space-between;gap:8px;align-items:center"><span style="font-size:12px;color:#c9c1e6">Gift code</span><b style="font:600 16px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em">${esc(fmtCode(g.code))}</b></div>` : ''}
-  <div style="border-radius:14px;background:#fff;padding:12px;font-size:13px;display:flex;justify-content:space-between;gap:8px"><span>Sent ${esc(new Date(g.at).toLocaleDateString())}</span><span style="font-weight:600">A promise from ${esc(names(from))}</span></div></div>`;
+  ${mine && g.code && !isCard(g) ? `<div style="border-radius:14px;background:#1b1530;color:#fff;padding:12px;display:flex;justify-content:space-between;gap:8px;align-items:center"><span style="font-size:12px;color:#c9c1e6">Gift code</span><b style="font:600 16px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em">${esc(fmtCode(g.code))}</b></div>` : ''}
+  <div style="border-radius:14px;background:#fff;padding:12px;font-size:13px;display:flex;justify-content:space-between;gap:8px"><span>Sent ${esc(new Date(g.at).toLocaleDateString())}</span><span style="font-weight:600">${isCard(g) ? 'A gift card' : 'A promise'} from ${esc(names(from))}</span></div></div>${mine && isCard(g) && S.cardsOn ? cardBox(g) : ''}`;
   if (g.to !== S.uid) return h + `</div>`;
   if (!g.thanked) return h + `<button class="btn dark" data-act="thank" data-id="${esc(g.id)}">Say thank you to ${esc(names(from))}</button></div>`;
   h += `<div style="border-radius:24px;border:1.5px solid var(--vio);padding:20px;display:flex;flex-direction:column;gap:14px"><p class="mute" style="margin:0;font-size:13px">Thanks sent. This gift is part of a chain:</p>${chainLine(gs, !!next)}`;
@@ -325,9 +334,9 @@ function vPot(p) {
 function giftCard(g) {
   const from = givers(g), money = g.amount > 0;
   return `<button data-act="open" data-id="${esc(g.id)}" style="all:unset;cursor:pointer;display:flex;flex-direction:column;gap:14px;border-radius:22px;padding:20px;color:#fff;background:linear-gradient(135deg,#5b3df5,#8b5cf6 60%,#f472b6);box-shadow:0 8px 24px rgba(91,61,245,.25)">
-    <div class="row" style="justify-content:space-between;gap:8px"><b style="font:700 14px/1 'Bricolage Grotesque',sans-serif">Happy Birthday</b><span style="font-size:11px;font-weight:600;background:rgba(255,255,255,.2);border-radius:999px;padding:4px 10px">${giftPaid(g) ? 'Paid ✓' : from.length > 1 ? 'Group gift' : g.thanked ? 'Thanked' : 'New'}</span></div>
-    <div><p style="margin:0;font:800 ${money ? '40px' : '26px'}/1.05 'Bricolage Grotesque',sans-serif">${money ? '$' + g.amount : esc(giftLabel(g))}</p>${money && g.spot?.name ? `<p style="margin:6px 0 0;font-size:15px">to spend at <b>${esc(g.spot.name)}</b></p>` : ''}</div>
-    <div class="row" style="justify-content:space-between;gap:8px;align-items:flex-end"><span style="font-size:13px">From ${esc(names(from))}</span>${g.code ? `<span style="font:600 13px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em;opacity:.9">${esc(fmtCode(g.code))}</span>` : ''}</div>
+    <div class="row" style="justify-content:space-between;gap:8px"><b style="font:700 14px/1 'Bricolage Grotesque',sans-serif">Happy Birthday</b><span style="font-size:11px;font-weight:600;background:rgba(255,255,255,.2);border-radius:999px;padding:4px 10px">${isCard(g) && S.cards[g.id]?.status === 'ready' ? 'Gift card ✓' : giftPaid(g) ? 'Paid ✓' : from.length > 1 ? 'Group gift' : g.thanked ? 'Thanked' : 'New'}</span></div>
+    <div><p style="margin:0;font:800 ${money ? '40px' : '26px'}/1.05 'Bricolage Grotesque',sans-serif">${money ? '$' + g.amount : esc(giftLabel(g))}</p>${money && g.spot?.name ? `<p style="margin:6px 0 0;font-size:15px">${isCard(g) ? `<b>${esc(g.spot.name)}</b> gift card` : `to spend at <b>${esc(g.spot.name)}</b>`}</p>` : ''}</div>
+    <div class="row" style="justify-content:space-between;gap:8px;align-items:flex-end"><span style="font-size:13px">From ${esc(names(from))}</span>${isCard(g) ? `<span style="font-size:12px;font-weight:600;opacity:.9">${S.cards[g.id]?.status === 'ready' ? 'Tap to use' : ''}</span>` : g.code ? `<span style="font:600 13px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em;opacity:.9">${esc(fmtCode(g.code))}</span>` : ''}</div>
   </button>`;
 }
 function vWallet() {
@@ -335,7 +344,7 @@ function vWallet() {
   return `<div class="stack"><h1>My gifts</h1>
   <p class="mute" style="margin:0;font-size:14px">Gift cards from people who remembered you. Tap one to see the notes and say thanks.</p>
   ${gs.length ? gs.map(giftCard).join('') : `<div class="card" style="background:#e4deff"><h2>Nothing here yet</h2><p style="margin:6px 0 0;font-size:14px">When someone in your circle sends you something, it shows up here as a gift card.</p></div>`}
-  <p class="mute">Early version: these are promises with a gift code, not spendable cards yet. Soon, money gifts will become real cards you can add to Apple Pay or Google Pay and use only at that place.</p></div>`;
+  <p class="mute">${S.cardsOn ? `Brand gift cards are real${S.tc?.live ? '' : ' (test cards in practice mode)'}. Money for local places is still a promise for now.` : 'Early version: these are promises with a gift code, not spendable cards yet.'}</p></div>`;
 }
 /* ---------- paying with Venmo or PayPal ---------- */
 function giftPaid(g) { if (!S.payOn) return false; if (g.pot) { const cs = chipsOf(g.pot); return cs.length > 0 && cs.every(c => c.paid); } return g.paid && g.amount > 0; }
@@ -362,6 +371,38 @@ async function payApi(body) {
   const j = await r.json().catch(() => ({}));
   if (!r.ok && !j.retry) throw new Error(j.error || 'The payment did not go through.');
   return j;
+}
+async function loadBrands() {
+  if (S.brands || S.brandsLoading) return;
+  S.brandsLoading = true;
+  try { S.brands = (await payApi({action: 'catalog'})).brands || []; S.brandsErr = ''; }
+  catch (e) { S.brandsErr = e.message; S.brands = null; }
+  S.brandsLoading = false; render();
+}
+async function askCard(g) {
+  if (S.cardAsked[g.id]) return;
+  S.cardAsked[g.id] = true;
+  try { const r = await payApi({action: 'card', id: g.id}); if (r.status && r.status !== 'none') S.cards[g.id] = {status: r.status, link: r.link || S.cards[g.id]?.link}; }
+  catch (_) {}
+  render();
+}
+function brandList() {
+  if (!S.brands) return S.brandsErr ? `<p class="mute" style="margin:0;color:#9b1c1c">${esc(S.brandsErr)}</p>` : `<p class="mute" style="margin:0">Loading brands…</p>`;
+  const q = S.brandQ.toLowerCase();
+  let list = q ? S.brands.filter(b => b.name.toLowerCase().includes(q))
+    : FEATURED.map(n => S.brands.find(b => b.name.toLowerCase().startsWith(n.toLowerCase()))).filter(Boolean);
+  if (!q && list.length < 6) list = [...new Set([...list, ...S.brands])];
+  list = list.slice(0, q ? 30 : 12);
+  if (!list.length) return `<p class="mute" style="margin:0">No gift card for “${esc(S.brandQ)}”. Try another brand, or search it under Any business.</p>`;
+  return `<div class="cards">${list.map(b => `<button class="bcard" data-act="brandcard" data-id="${esc(b.id)}">${b.image ? `<img src="${esc(b.image)}" alt="" loading="lazy">` : `<span class="bi">${esc(b.name.slice(0, 1))}</span>`}<b>${esc(b.name)}</b><small>$${b.min}–$${b.max}</small></button>`).join('')}</div>`;
+}
+function cardBox(g) {
+  const c = S.cards[g.id];
+  if (c?.status === 'ready' && /^https:\/\//.test(c.link || '')) return `<a class="btn" href="${esc(c.link)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:grid;place-items:center">Open your ${esc(g.spot.name)} gift card</a>
+    <p class="mute" style="margin:0;font-size:13px">Shows your card number or code to use at ${esc(g.spot.name)}.${S.tc?.live ? '' : ' Practice mode: this is a test card.'}</p>`;
+  if (!g.paid) return `<p class="mute" style="margin:0">Your ${esc(g.spot.name)} gift card arrives as soon as ${esc(first(g.from))} pays for it.</p>`;
+  if (S.cardsOn) setTimeout(() => askCard(g));
+  return `<p class="mute" style="margin:0">${c?.status === 'failed' ? 'Your gift card hit a snag. We\'re trying again.' : 'Getting your gift card ready…'}</p>`;
 }
 function closePay() { $('#paysheet').innerHTML = ''; }
 async function openPay(o) {
@@ -391,6 +432,7 @@ async function openPay(o) {
   const cd = make(P.FUNDING.CARD); if (cd.isEligible()) cd.render('#pp-card');
 }
 function vShop() {
+  if (S.cardsOn && !S.brands && !S.brandsErr) setTimeout(loadBrands);
   const ps = people(), who = S.shopFor && S.profiles[S.shopFor] ? S.shopFor : '';
   let res = '';
   if (S.searching) res = `<p class="mute" style="margin:0">Searching…</p>`;
@@ -402,8 +444,10 @@ function vShop() {
   ${who ? (S.profiles[who].area ? `<p style="margin:0;font-size:14px;font-weight:600;color:var(--vio)">Spots near ${esc(first(who))} · ${esc(S.profiles[who].area)}</p>` : S.areaOn ? `<p class="mute" style="margin:0;font-size:13px">${esc(first(who))} hasn't added their city yet. Search by name, or type a zip code.</p>` : '') : ''}
   <form class="stack" data-form="search" style="gap:8px"><div class="row" style="gap:8px"><input name="q" class="search" placeholder="Any business: Walmart, Joe's Pizza…" aria-label="Business name" maxlength="60" autocomplete="off" value="${esc(S.q)}" style="flex:1"><button class="btn">Search</button></div><div class="row" style="gap:8px"><input name="zip" class="search" placeholder="Zip code or city (optional)" aria-label="Zip code or city, optional" autocomplete="postal-code" maxlength="40" value="${esc(S.zip)}" style="flex:1"><button class="btn">Search</button></div></form>
   <div class="pills">${SPOT_TYPES.map(([k, l]) => `<button class="pill" aria-pressed="${!S.q && S.stype === k}" data-act="stype" data-id="${k}">${l}</button>`).join('')}</div>${res}</div>
-  <h2>Featured brands</h2>
-  <div class="brands">${BRANDS.map((b, i) => `<div class="brand" style="background:${b[2]}"><h2>${esc(b[0])}</h2><p>${esc(b[1])}</p><button class="btn dark s" style="align-self:flex-start" data-act="brand" data-id="${i}">${who ? 'Send to ' + esc(first(who)) : 'Send a gift'}</button></div>`).join('')}</div>
+  ${S.cardsOn ? `<div class="stack" style="gap:10px"><h2>Brand gift cards</h2><p class="mute" style="margin:0">A real gift card they can use right away.</p>
+  <form class="row" data-form="brands" style="gap:8px"><input name="q" class="search" placeholder="Search brands: Target, Nike…" aria-label="Search gift card brands" maxlength="40" autocomplete="off" value="${esc(S.brandQ)}" style="flex:1"><button class="btn">Search</button></form>
+  ${brandList()}</div>` : `<h2>Featured brands</h2>
+  <div class="brands">${BRANDS.map((b, i) => `<div class="brand" style="background:${b[2]}"><h2>${esc(b[0])}</h2><p>${esc(b[1])}</p><button class="btn dark s" style="align-self:flex-start" data-act="brand" data-id="${i}">${who ? 'Send to ' + esc(first(who)) : 'Send a gift'}</button></div>`).join('')}</div>`}
   <div class="card"><p style="margin:0;font-weight:600;font-size:14px">A bigger moment?</p><p class="mute" style="margin:4px 0 0">Tap Send money on any spot, then choose Chip in with friends. Everyone adds their part, and it arrives as one gift card from all of you.</p></div>
   <p class="mute">Early version: no money moves yet. A gift here is a promise you make good on. Brands shown aren't partners yet.</p></div>`;
 }
@@ -422,13 +466,15 @@ function vMe() {
   <p class="mute">Early version. Gifts are promises with a note; nobody is charged yet. People in your circles can see your name, birthday, claims and gifts.</p></div>`;
 }
 function localPick(c) {
-  const sp = c.spot || {name: 'a local spot', address: ''};
-  return `<div class="card" style="background:#e6f7ee;color:#0e5a34"><p class="tag" style="font-size:11px">Money to spend at</p><h2 style="margin-top:4px">${esc(sp.name)}</h2><p style="margin:2px 0 0;font-size:13px">${esc(sp.address)}</p></div>
-    ${S.potsOff ? '' : `<div><label>Who's giving?</label><div class="two"><button type="button" class="pill" style="height:44px" aria-pressed="${!c.group}" data-act="group" data-id="0">Just me</button><button type="button" class="pill" style="height:44px" aria-pressed="${!!c.group}" data-act="group" data-id="1">Chip in with friends</button></div></div>`}
+  const sp = c.spot || {name: 'a local spot', address: ''}, card = !!sp.product;
+  const lo = card ? sp.min : 1, hi = card ? sp.max : 500, amts = card ? [...new Set([sp.min, ...AMOUNTS.filter(v => v > sp.min && v < sp.max), ...(sp.max <= 100 ? [sp.max] : [100])])].slice(0, 6) : AMOUNTS;
+  if (card) c.group = false;
+  return `<div class="card row" style="background:#e6f7ee;color:#0e5a34">${card && sp.image ? `<img src="${esc(sp.image)}" alt="" style="width:48px;height:48px;object-fit:contain;border-radius:10px;background:#fff">` : ''}<div><p class="tag" style="font-size:11px">${card ? 'Gift card' : 'Money to spend at'}</p><h2 style="margin-top:4px">${esc(sp.name)}</h2><p style="margin:2px 0 0;font-size:13px">${card ? `$${lo} to $${hi}. A real card they can use right away.` : esc(sp.address)}</p></div></div>
+    ${S.potsOff || card ? '' : `<div><label>Who's giving?</label><div class="two"><button type="button" class="pill" style="height:44px" aria-pressed="${!c.group}" data-act="group" data-id="0">Just me</button><button type="button" class="pill" style="height:44px" aria-pressed="${!!c.group}" data-act="group" data-id="1">Chip in with friends</button></div></div>`}
     ${c.group ? `<div><label for="gg">Total to collect</label><div class="pills" style="margin-bottom:10px">${GOALS.map(v => `<button type="button" class="pill" aria-pressed="${+c.goal === v}" data-act="goal" data-id="${v}">$${v}</button>`).join('')}</div>
     <input id="gg" name="goal" type="number" inputmode="numeric" min="5" max="2000" step="1" required value="${esc(c.goal || '')}" aria-label="Total to collect in dollars"></div>` : ''}
-    <div><label for="ga">${c.group ? 'Your part' : 'Amount'}</label><div class="pills" style="margin-bottom:10px">${AMOUNTS.map(v => `<button type="button" class="pill" aria-pressed="${+c.amount === v}" data-act="amt" data-id="${v}">$${v}</button>`).join('')}</div>
-    <input id="ga" name="amount" type="number" inputmode="numeric" min="1" max="500" step="1" required value="${esc(c.amount || '')}" aria-label="Amount in dollars"></div>`;
+    <div><label for="ga">${c.group ? 'Your part' : 'Amount'}</label><div class="pills" style="margin-bottom:10px">${amts.map(v => `<button type="button" class="pill" aria-pressed="${+c.amount === v}" data-act="amt" data-id="${v}">$${v}</button>`).join('')}</div>
+    <input id="ga" name="amount" type="number" inputmode="numeric" min="${lo}" max="${hi}" step="1" required value="${esc(c.amount || '')}" aria-label="Amount in dollars"></div>`;
 }
 function vChip(c) {
   const p = S.pots[c.pot]; if (!p) return '';
@@ -453,7 +499,7 @@ function vSheet() {
     ${kind === 'custom' ? `<div><label for="gl">What is it?</label><input id="gl" name="label" required maxlength="60" placeholder="Concert tickets, a new mug…" value="${esc(c.label || '')}"></div>` : ''}
     ${kind !== 'local' && !c.chain ? `<button type="button" class="card row" data-act="toplaces" style="border:0;cursor:pointer;text-align:left;font:inherit;background:#e6f7ee;color:#0e5a34"><span style="flex:1"><b style="display:block;font-weight:600">Or send money for a place</b><span style="font-size:13px">A restaurant, store or Amazon. We'll show spots near them.</span></span><span aria-hidden="true" style="font-size:20px">›</span></button>` : ''}
     <div><label for="gn">Note</label><textarea id="gn" name="note" maxlength="280" placeholder="Thinking of you!">${esc(c.note || '')}</textarea></div>
-    <p class="mute" style="margin:0">Early version: no money changes hands yet. This is a promise you make good on.</p>
+    <p class="mute" style="margin:0">${c.spot?.product && S.cardsOn ? `You'll pay with Venmo or PayPal next. Then they get a real ${esc(c.spot.name)} gift card.` : S.payOn && kind === 'local' ? 'You\'ll pay with Venmo or PayPal next.' : 'Early version: no money changes hands yet. This is a promise you make good on.'}</p>
     ${c.group ? `<p class="mute" style="margin:0">Your circle sees it on their Home screen and can chip in. ${esc(c.to ? first(c.to) : 'They')} won't see it until you send it.</p>` : ''}
     <button class="btn">${c.chain ? 'Pass it on' : c.group ? 'Start group gift' : 'Send'}</button></form></div>`;
 }
@@ -554,6 +600,7 @@ document.addEventListener('click', async e => {
   if (a === 'send') { S.compose = {to: id || S.shopFor || '', chain: t.dataset.chain || '', kind: t.dataset.kind || 'coffee'}; render(); }
   if (a === 'brand') { const b = BRANDS[+id]; S.compose = b[4] ? {to: S.shopFor || '', chain: '', kind: 'local', spot: {...b[4]}, amount: 25} : {to: S.shopFor || '', chain: '', kind: 'custom', label: b[3]}; render(); }
   if (a === 'local') { const p = S.places?.[+id]; if (p) { S.compose = {to: S.shopFor || '', chain: '', kind: 'local', spot: {name: p.name, address: p.address, place_id: p.place_id}, amount: 10}; render(); } }
+  if (a === 'brandcard') { const b = S.brands?.find(x => x.id === id); if (b) { S.compose = {to: S.shopFor || '', chain: '', kind: 'local', spot: {name: b.name, address: 'Gift card', product: b.id, image: b.image, min: b.min, max: b.max}, amount: Math.min(b.max, Math.max(b.min, 25))}; render(); } }
   if (a === 'amt') { keep(); S.compose.amount = +id; render(); }
   if (a === 'goal') { keep(); S.compose.goal = +id; render(); }
   if (a === 'group') { keep(); S.compose.group = id === '1'; if (S.compose.group && !S.compose.goal) S.compose.goal = 60; render(); }
@@ -622,6 +669,7 @@ document.addEventListener('submit', async e => {
       const r = await act(sb.rpc('create_circle', {circle_name: name}));
       if (r) { S.circle = r.data; flash(`${name} is ready. Tap Invite to bring people in.`); }
     }
+    if (kind === 'brands') { S.brandQ = f.q.value.trim(); }
     if (kind === 'find') { S.findQ = f.q.value.trim(); await findPeople(); }
     if (kind === 'join') await joinCode(f.code.value.trim().toUpperCase());
     if (kind === 'search') { S.zip = f.zip.value.trim(); S.q = f.q.value.trim(); store('hb-zip', S.zip); await searchPlaces(); }
@@ -648,7 +696,8 @@ document.addEventListener('submit', async e => {
     else if (kind === 'gift') {
       const c = S.compose, to = f.to.value; if (!to) return;
       const id = uuid(), amount = c.kind === 'local' ? Math.round(+f.amount.value) : 0;
-      const label = c.kind === 'local' ? `$${amount} to spend at ${c.spot.name}` : c.kind === 'custom' ? f.label.value.trim() : '';
+      if (c.spot?.product && !(amount >= c.spot.min && amount <= c.spot.max)) { flash(`${c.spot.name} gift cards are $${c.spot.min} to $${c.spot.max}.`); return; }
+      const label = c.spot?.product ? `$${amount} ${c.spot.name} gift card` : c.kind === 'local' ? `$${amount} to spend at ${c.spot.name}` : c.kind === 'custom' ? f.label.value.trim() : '';
       const r = await act(sb.from('gifts').insert({id, from_user: S.uid, to_user: to, kind: c.kind, label, note: f.note.value.trim(), amount, spot: c.kind === 'local' ? c.spot : null, chain: c.chain || (!c.group && waitingChain()?.[0].chain) || id}));
       if (!r) return;
       const n = nextB(S.profiles[to]?.birthday);
@@ -677,6 +726,7 @@ addEventListener('hashchange', route);
     if (!r.ok) throw new Error(cfg.error || 'config');
     sb = window.supabase.createClient(cfg.url, cfg.anonKey);
     S.pp = cfg.paypal || null;
+    S.tc = cfg.cards || null;
     S.photoBase = cfg.url.replace(/\/$/, '') + '/storage/v1/object/public/avatars/';
   } catch (e) {
     S.failed = 'The app is not set up yet: add SUPABASE_URL and SUPABASE_ANON_KEY in Vercel, then redeploy.'; render(); return;

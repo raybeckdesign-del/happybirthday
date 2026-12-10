@@ -208,6 +208,7 @@ function vHome() {
   const fresh = Object.values(S.gifts).filter(g => g.to === S.uid && !g.thanked).sort(byTime);
   const nudge = ps.find(p => !p.claim && p.n.days <= 14);
   let h = `<div class="stack">${header()}`;
+  if (!S.friendsOff) h += `<div class="stack" style="gap:10px">${findForm(true)}${foundList()}</div>`;
   if (fresh.length) h += `<button class="card row" data-act="open" data-id="${esc(fresh[0].id)}" style="border:0;background:var(--sun);color:#1b1530;text-align:left;cursor:pointer;font:inherit">${giftIcon(28, '#1b1530')}
     <span style="flex:1"><b style="display:block;font-weight:600">${esc(names(givers(fresh[0])))} thought of you</b><span style="font-size:13px">${fresh.length > 1 ? `${fresh.length} gifts are waiting.` : 'A gift is waiting.'} Tap to open.</span></span></button>`;
   const asks = Object.values(S.friends).filter(f => f.status === 'pending' && f.incoming);
@@ -247,17 +248,25 @@ function vGift(g) {
   else h += `<p class="mute" style="margin:0">Invite more people to your circle to pass it on.</p>`;
   return h + `<button class="btn ghost" data-act="close">Maybe later, and that's okay</button></div></div>`;
 }
+function findForm(home) {
+  return `<form class="row" data-form="find" style="gap:8px"><input name="q" type="search" class="search" placeholder="${home ? 'Search friends' : 'Name or @username'}" aria-label="Find people by name or username" maxlength="40" autocomplete="off" value="${esc(S.findQ)}" style="flex:1">${S.found ? `<button type="button" class="btn ghost s" data-act="clearfind" aria-label="Clear search" style="padding:0 10px">✕</button>` : ''}<button class="btn">Search</button></form>`;
+}
+function foundList() {
+  if (!S.found) return '';
+  if (!S.found.length) return `<p class="mute" style="margin:0">Nobody found. Try their full name or @username, or send them your link from the Circle tab.</p>`;
+  const btn = u => { const f = S.friends[u.id];
+    if (f?.status === 'accepted') return `<button class="btn line s" data-act="shopfor" data-id="${esc(u.id)}">Send gift</button>`;
+    if (f && !f.incoming) return `<span class="chip">Requested</span>`;
+    return `<button class="btn s" data-act="befriend" data-id="${esc(u.id)}" data-name="${esc(u.name)}">${f ? 'Accept' : 'Add'}</button>`; };
+  return `<div class="list">${S.found.map(u => `<div class="row">${av(u.id)}<div style="flex:1;min-width:0"><b style="display:block;font-weight:600;font-size:15px">${esc(u.name)}</b><span class="mute" style="font-size:12px">${u.username ? '@' + esc(u.username) : ''}</span></div>${btn(u)}</div>`).join('')}</div>`;
+}
 function vFind() {
   if (S.friendsOff) return '';
   const me = S.profiles[S.uid], link = me?.username ? `${location.origin}/#add-${me.username}` : '';
-  const btn = u => { const f = S.friends[u.id];
-    if (f?.status === 'accepted') return `<span class="chip">Friends</span>`;
-    if (f && !f.incoming) return `<span class="chip">Requested</span>`;
-    return `<button class="btn s" data-act="befriend" data-id="${esc(u.id)}" data-name="${esc(u.name)}">${f ? 'Accept' : 'Add'}</button>`; };
   const asks = Object.values(S.friends).filter(f => f.status === 'pending' && f.incoming), sent = Object.values(S.friends).filter(f => f.status === 'pending' && !f.incoming);
   return `<div class="stack" style="gap:10px"><h2>Find friends</h2>
-  <form class="row" data-form="find" style="gap:8px"><input name="q" class="search" placeholder="Name or @username" aria-label="Find people by name or username" maxlength="40" autocomplete="off" value="${esc(S.findQ)}" style="flex:1"><button class="btn">Search</button></form>
-  ${S.found ? (S.found.length ? `<div class="list">${S.found.map(u => `<div class="row">${av(u.id)}<div style="flex:1"><b style="display:block;font-weight:600;font-size:15px">${esc(u.name)}</b><span class="mute" style="font-size:12px">${u.username ? '@' + esc(u.username) : ''}</span></div>${btn(u)}</div>`).join('')}</div>` : `<p class="mute" style="margin:0">Nobody found. Try their full name or @username, or send them your link.</p>`) : ''}
+  ${findForm()}
+  ${foundList()}
   ${asks.length ? `<div class="list">${asks.map(f => `<div class="row"><div style="flex:1"><b style="display:block;font-weight:600;font-size:15px">${esc(f.name)}</b><span class="mute" style="font-size:12px">wants to be friends</span></div><button class="btn s" data-act="befriend" data-id="${esc(f.uid)}">Accept</button><button class="btn ghost s" data-act="unfriend" data-id="${esc(f.uid)}">Decline</button></div>`).join('')}</div>` : ''}
   ${sent.length ? `<p class="mute" style="margin:0;font-size:13px">Waiting on: ${sent.map(f => esc(f.name.split(' ')[0])).join(', ')}</p>` : ''}
   ${link ? `<div class="row" style="border:1.5px dashed #c9c1e6;border-radius:18px;padding:14px 16px"><div style="flex:1"><p style="margin:0;font-weight:600;font-size:14px">You're @${esc(me.username)}</p><p class="mute" style="margin:2px 0 0;font-size:12px">Text your add-me link to anyone. One tap and you're friends.</p></div><button class="btn dark s" data-act="copyadd">Copy link</button></div>`
@@ -567,6 +576,7 @@ document.addEventListener('click', async e => {
   if (a === 'copy') { const txt = `Join my circle on Happy Birthday: ${inviteLink(id)}`; try { await navigator.clipboard.writeText(txt); flash('Invite copied. Paste it in a text.'); } catch (_) { flash('Send this link: ' + inviteLink(id)); } }
   if (a === 'befriend') { const f = S.friends[id]; await befriend(id, t.dataset.name || f?.name); }
   if (a === 'unfriend') { const f = S.friends[id]; const nmx = f?.name || nm(id); if (f?.status !== 'accepted' || confirm(`Remove ${nmx} as a friend?`)) await act(sb.from('friendships').delete().eq('a', S.uid < id ? S.uid : id).eq('b', S.uid < id ? id : S.uid), f?.status === 'accepted' ? 'Friend removed.' : 'Request removed.'); }
+  if (a === 'clearfind') { S.findQ = ''; S.found = null; render(); return; }
   if (a === 'copyadd') { const u = S.profiles[S.uid]?.username, l = S.myLink ? `${location.origin}/#friend-${S.myLink}` : `${location.origin}/#add-${u}`; try { await navigator.clipboard.writeText(`Add me on Happy Birthday: ${l}`); flash('Link copied. Paste it in a text.'); } catch (_) { flash('Send this link: ' + l); } }
   if (a === 'delcircle') { const c = S.circles[id];
     if (c && confirm(`Delete the ${c.name} circle? Everyone in it is removed from it. Gifts already sent are kept.`)) {

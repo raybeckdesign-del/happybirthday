@@ -5,22 +5,23 @@
 
 import { knownChain, localOnly } from './_chains.js';
 
+// The tiles on Send a gift (QUICK in app.js), as Google searches.
 const TYPES = {
   any: 'local businesses',
-  coffee: 'coffee shops',
+  coffee: 'coffee shops and tea houses',
   food: 'restaurants',
-  drinks: 'bars',
-  bakery: 'bakeries',
-  shop: 'gift shops',
-  books: 'bookstores',
+  drinks: 'bars, breweries and wine bars',
+  sweets: 'bakeries, ice cream and dessert shops',
+  boutique: 'clothing boutiques and gift shops',
+  beauty: 'hair salons, nail salons, spas and barbers',
+  outdoors: 'surf shops, bike shops and outdoor stores',
+  books: 'bookstores and record stores',
+  fun: 'bowling, mini golf, escape rooms and art studios',
 };
 
 // A search with only a city or zip runs these together, so the town's whole mix shows up:
 // one Google search returns at most 60 places, and "local businesses" alone leaves out most shops.
-const MIX = [
-  'coffee shops', 'restaurants', 'bars', 'bakeries and dessert shops', 'clothing boutiques and gift shops',
-  'surf shops, bike shops and outdoor stores', 'bookstores and record stores', 'salons, spas and barbers',
-];
+const MIX = Object.entries(TYPES).filter(([k]) => k !== 'any').map(([, q]) => q);
 const FIELDS = 'places.id,places.displayName,places.formattedAddress,places.rating,places.userRatingCount,places.primaryTypeDisplayName,places.businessStatus,places.websiteUri,places.photos,nextPageToken';
 
 // One page (up to 20 places) of a Google text search.

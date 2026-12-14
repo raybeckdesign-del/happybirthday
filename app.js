@@ -94,7 +94,7 @@ function chainLine(gs, next) {
 }
 function flash(t) { const f = $('#flash'); f.innerHTML = `<div class="flash">${esc(t)}</div>`; clearTimeout(flash.t); flash.t = setTimeout(() => f.innerHTML = '', 3500); }
 const giftIcon = (size, c) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8c-2-4-6-4-6-1.5S9 8 12 8zm0 0c2-4 6-4 6-1.5S15 8 12 8z"/></svg>`;
-const logo = () => `<img src="logo.png" alt="" width="52" height="52" style="flex:none;border-radius:12px">`;
+const logo = (n = 52) => `<img src="logo.png" alt="" width="${n}" height="${n}" style="flex:none;border-radius:${Math.round(n / 4.3)}px">`;
 const uuid = () => crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
 const chipsOf = pid => Object.values(S.chips).filter(c => c.pot === pid).sort(byTime);
 const potTotal = pid => chipsOf(pid).reduce((a, c) => a + c.amount, 0);
@@ -416,7 +416,7 @@ function header() {
   const btn = 'width:44px;height:44px;border-radius:50%;display:grid;place-items:center;text-decoration:none;position:relative;flex:none';
   const svg = d => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   return `<div style="display:grid;grid-template-columns:1fr 44px;align-items:center;gap:8px">
-    <a href="#home" aria-label="DAYLOCALE, go to Home" style="justify-self:start;display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit;min-width:0">${logo()}<span style="display:flex;flex-direction:column;gap:3px;min-width:0"><span style="font:800 22px/1.1 'Bricolage Grotesque',sans-serif;letter-spacing:.01em;white-space:nowrap">DAYLOCALE</span><span style="font-size:11.5px;line-height:1.3;color:var(--mute);font-weight:500;white-space:nowrap">Your people. Your places.<br>Your community.</span></span></a>
+    <a href="#home" aria-label="DAYLOCALE, go to Home" style="justify-self:start;display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit;min-width:0">${logo(68)}<span style="font:800 28px/1 'Bricolage Grotesque',sans-serif;letter-spacing:.02em;white-space:nowrap">DAYLOCALE</span></a>
     <a href="#me" aria-label="Menu: your profile, settings and notifications${n ? ', ' + n + ' new' : ''}" style="${btn};background:${on ? 'var(--soft)' : 'transparent'}">${svg('<path d="M4 6h16M4 12h16M4 18h16"/>')}${n ? `<span aria-hidden="true" style="position:absolute;top:4px;right:4px;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;background:#dc2626;color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center;border:2px solid #fff">${n > 9 ? '9+' : n}</span>` : ''}</a></div>`;
 }
 function vHome() {

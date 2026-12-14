@@ -302,7 +302,7 @@ function pushCard() {
 }
 function vNotes() {
   if (S.notes.some(n => !n.read_at)) setTimeout(markRead, 1200);
-  return `<div class="stack"><button class="btn line s" style="align-self:flex-start;border-color:#d1d5db;color:var(--ink)" data-act="home">Back</button><h1>Notifications</h1>
+  return `<div class="stack">${header()}<a href="#me" class="btn line s" style="align-self:flex-start;border-color:#d1d5db;color:var(--ink);display:inline-grid;place-items:center;text-decoration:none">‹ Menu</a><h1>Notifications</h1>
   ${pushCard()}
   ${S.notes.length ? `<div class="list">${S.notes.map(n => `<button data-act="note" data-id="${esc(n.id)}" style="all:unset;cursor:pointer;display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)">${n.subject && S.profiles[n.subject] ? av(n.kind === 'got' ? n.actor : n.subject) : `<span class="av">🎁</span>`}<span style="flex:1;min-width:0"><span style="display:block;font-size:15px;${n.read_at ? '' : 'font-weight:600'}">${esc(noteText(n))}</span><span class="mute" style="font-size:12px">${esc(ago(n.created_at))}</span></span>${n.read_at ? '' : '<span aria-label="new" style="width:9px;height:9px;border-radius:50%;background:var(--vio)"></span>'}</button>`).join('')}</div>`
     : `<p class="mute">Nothing yet. When someone in your circle gets a gift, you'll see it here.</p>`}</div>`;
@@ -426,8 +426,14 @@ function favNudge() {
   return `<div class="card row" style="gap:12px;background:#fff;border:1px solid var(--line)">${heart(26, '#2563eb')}<span style="flex:1;font-size:14px"><b style="display:block;font-weight:600">Pick your local favorites</b>So your people know where to treat you on your birthday.</span><span class="stack" style="gap:6px"><button class="btn s" data-act="favmode">Pick</button><button class="btn ghost s" data-act="favlater">Not now</button></span></div>`;
 }
 function header() {
-  // The logo and name are the way Home (there is no Home tab).
-  return `<div class="row" style="justify-content:space-between"><a href="#home" class="row" aria-label="Happy Birthday, go to Home" style="gap:10px;text-decoration:none;color:inherit">${logo()}<span style="display:flex;flex-direction:column;gap:3px;min-width:0"><span style="font:800 24px/1.1 'Bricolage Grotesque',sans-serif;letter-spacing:-.02em;white-space:nowrap">Happy Birthday</span><span style="font-size:12px;line-height:1.3;color:var(--mute);font-weight:500;white-space:nowrap">Your people. Your places.<br>Your community.</span></span></a><div class="row" style="gap:10px">${S.notesOn ? `<a href="#notes" aria-label="Notifications${unread() ? ', ' + unread() + ' new' : ''}" style="position:relative;width:44px;height:44px;border-radius:50%;background:var(--soft);display:grid;place-items:center;text-decoration:none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8.5 3 8.5H3S6 15 6 8"/><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0"/></svg>${unread() ? `<span aria-hidden="true" style="position:absolute;top:-2px;right:-2px;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;background:#dc2626;color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center">${unread() > 9 ? '9+' : unread()}</span>` : ''}</a>` : ''}<a href="#me" aria-label="Your profile" style="text-decoration:none">${av(S.uid, 44)}</a></div></div>`;
+  // Home on the left, the logo centered, the menu (your profile, settings and notifications) on the right.
+  const n = S.notesOn ? unread() : 0, on = S.tab === 'me' || S.tab === 'notes';
+  const btn = 'width:44px;height:44px;border-radius:50%;display:grid;place-items:center;text-decoration:none;position:relative;flex:none';
+  const svg = d => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  return `<div style="display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:8px">
+    <a href="#home" aria-label="Home" style="${btn};background:${S.tab === 'home' && !S.open ? 'var(--soft)' : 'transparent'}">${svg('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/>')}</a>
+    <a href="#home" aria-label="Happy Birthday, go to Home" style="justify-self:center;display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit;min-width:0">${logo()}<span style="display:flex;flex-direction:column;gap:3px;min-width:0"><span style="font:800 22px/1.1 'Bricolage Grotesque',sans-serif;letter-spacing:-.02em;white-space:nowrap">Happy Birthday</span><span style="font-size:11.5px;line-height:1.3;color:var(--mute);font-weight:500;white-space:nowrap">Your people. Your places.<br>Your community.</span></span></a>
+    <a href="#me" aria-label="Menu: your profile, settings and notifications${n ? ', ' + n + ' new' : ''}" style="${btn};background:${on ? 'var(--soft)' : 'transparent'}">${svg('<path d="M4 6h16M4 12h16M4 18h16"/>')}${n ? `<span aria-hidden="true" style="position:absolute;top:4px;right:4px;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;background:#dc2626;color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center;border:2px solid #fff">${n > 9 ? '9+' : n}</span>` : ''}</a></div>`;
 }
 function vHome() {
   const ps = people(), circles = myCircles();
@@ -741,7 +747,9 @@ function meCards() {
 function vMe() {
   const sent = Object.values(S.gifts).filter(g => g.from === S.uid), got = Object.values(S.gifts).filter(g => g.to === S.uid);
   const reached = new Set(sent.map(g => g.to)).size;
-  return `<div class="stack"><button class="btn line s" style="align-self:flex-start;border-color:#d1d5db;color:var(--ink)" data-act="home">Back</button>
+  const nn = S.notesOn ? unread() : 0;
+  return `<div class="stack">${header()}
+  ${S.notesOn ? `<a href="#notes" id="menunotes" class="row" style="gap:12px;padding:14px 16px;border:1px solid var(--line);border-radius:16px;text-decoration:none;color:inherit"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8.5 3 8.5H3S6 15 6 8"/><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0"/></svg><span style="flex:1;font-weight:600">Notifications</span>${nn ? `<span style="min-width:22px;height:22px;padding:0 7px;box-sizing:border-box;border-radius:11px;background:#dc2626;color:#fff;font-size:12px;font-weight:700;line-height:22px;text-align:center">${nn > 9 ? '9+' : nn} new</span>` : ''}<span aria-hidden="true" style="color:var(--mute);font-size:20px">›</span></a>` : ''}
   <div class="row">${S.photoOn ? `<label for="photo" style="cursor:pointer;position:relative" title="Change your photo">${av(S.uid, 72)}<span aria-hidden="true" style="position:absolute;right:-2px;bottom:-2px;width:26px;height:26px;border-radius:50%;background:var(--vio);color:#fff;display:grid;place-items:center;font-size:15px;border:2px solid #fff">+</span></label><input id="photo" type="file" accept="image/*" hidden>` : av(S.uid, 64)}<div><h1>${esc(S.profiles[S.uid].name)}</h1><p class="mute" style="margin:0">${S.profiles[S.uid].username ? '@' + esc(S.profiles[S.uid].username) + ' · ' : ''}${esc(S.email)}</p></div></div>
   <div class="two"><div class="card"><h2 style="font-size:30px">${reached}</h2><p class="mute" style="margin:0">${reached === 1 ? 'person' : 'people'} you've remembered</p></div><div class="card"><h2 style="font-size:30px">${got.length}</h2><p class="mute" style="margin:0">${got.length === 1 ? 'gift' : 'gifts'} you've received</p></div></div>
   ${S.photoOn ? `<div class="row" style="gap:8px"><label for="photo" class="btn line s" style="border-color:#d1d5db;color:var(--ink);cursor:pointer;display:inline-grid;place-items:center">${photo(S.uid) ? 'Change photo' : 'Add a photo'}</label>${photo(S.uid) ? `<button class="btn ghost s" data-act="nophoto">Remove photo</button>` : ''}</div>` : ''}
@@ -922,7 +930,7 @@ document.addEventListener('click', async e => {
   if (a === 'sheetbg' && e.target !== t) return;
   if (a === 'claim') claim(id);
   if (a === 'pushon') turnOnPush();
-  if (a === 'hidecard' && homeIds(id).length) { store(HIDE_KEY(id), homeIds(id).join(',')); flash('Moved to your profile. Tap your photo to see it.'); render(); }
+  if (a === 'hidecard' && homeIds(id).length) { store(HIDE_KEY(id), homeIds(id).join(',')); flash('Moved to your profile. Tap the menu (☰) to see it.'); render(); }
   if (a === 'pushlater') { store('hb-push-later', '1'); render(); }
   if (a === 'note') {
     const n = S.notes.find(x => String(x.id) === id); if (!n) return;

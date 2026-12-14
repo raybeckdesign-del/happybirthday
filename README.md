@@ -122,4 +122,4 @@ Run `supabase/celebrate.sql` once in the Supabase SQL editor (it is also in `sch
 - **Local favorites**: everyone can pick up to 5 local spots they love (Profile, or the Home nudge). Friends see them on the birthday card and when they celebrate that person, with a one-tap "Treat them".
 - **Next birthday card** on Home: countdown, their favorites, any group gift for them, and "Celebrate" / "I'll treat them".
 - **Birthday celebration**: on your birthday the app opens a celebration screen once (confetti, who celebrated you, at which local shops). It stays on Home for 3 days, and lives at `#party`.
-- **Community pulse**: "This month in Asbury Park: N birthdays celebrated · $X spent at N local shops". `community_pulse()` returns totals only, matched on the person's zip code or city name in the shop's address.
+- **Community pulse**: `community_pulse()` (monthly totals per town) is in the database but no longer shown on Home.

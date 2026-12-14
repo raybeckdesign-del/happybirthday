@@ -130,7 +130,6 @@ async function load() {
   S.areaOn = !(await sb.from('profiles').select('area').limit(1)).error;
   S.photoOn = !(await sb.from('profiles').select('avatar').limit(1)).error;
   S.favsOn = !(await sb.from('profiles').select('favorites').limit(1)).error;
-  let pl = null; try { pl = await sb.rpc('community_pulse'); } catch (_) {} S.pulse = !pl || pl.error ? null : pl.data;
   S.payOn = !!S.pp && !(await sb.from('gifts').select('paid_at').limit(1)).error;
   S.schedOn = !(await sb.from('gifts').select('deliver_at').limit(1)).error;
   const nt = await sb.from('notifications').select('*').order('created_at', {ascending: false}).limit(50);
@@ -391,15 +390,6 @@ function vParty() {
   ${gs.length ? `<button class="btn line" data-act="send">Pass it on: celebrate someone</button>` : ''}
   <p class="mute" style="margin:0;text-align:center;font-size:13px">Every gift here is spent at a local business.</p></div>`;
 }
-function pulseLine() {
-  const p = S.pulse, area = String(S.profiles[S.uid]?.area || '').trim(); if (!p || !area) return '';
-  const place = /^\d{5}/.test(area) ? `around ${area.slice(0, 5)}` : `in ${area.split(',')[0].trim()}`;
-  const pin = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" aria-hidden="true" style="flex:none"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>`;
-  const body = p.birthdays > 0
-    ? `<b style="font-weight:700">This month ${esc(place)}:</b> ${p.birthdays} ${p.birthdays === 1 ? 'birthday' : 'birthdays'} celebrated · $${Number(p.dollars).toLocaleString()} spent at ${p.shops} local ${p.shops === 1 ? 'shop' : 'shops'}`
-    : `<b style="font-weight:700">This month ${esc(place)}:</b> be the first to celebrate a birthday at a local shop.`;
-  return `<div id="pulse" class="row" style="gap:8px;align-items:flex-start;padding:10px 14px;border:1px solid var(--line);border-radius:14px;font-size:13px;line-height:1.4">${pin}<span>${body}</span></div>`;
-}
 // Hidden with its ✕: only for that birthday. The person stays in "Birthdays coming up".
 const bdayHidden = p => (store('hb-hide-bday') || '').split(',').includes(p.uid + '_' + p.n.year);
 // The next birthday, front and center: their favorite local spots and who's already in.
@@ -441,7 +431,7 @@ function vHome() {
   const ps = people(), circles = myCircles();
   const fresh = Object.values(S.gifts).filter(g => g.to === S.uid && !g.thanked).sort(byTime);
   let h = `<div class="stack">${header()}<p style="margin:2px 0 0;text-align:center;font:700 min(14px,3.5vw)/1.35 'Bricolage Grotesque',Inter,sans-serif;color:var(--ink);white-space:nowrap" id="locals">No corporate chains. No online giants. Locals Only.</p>`;
-  h += partyCard() + pulseLine();
+  h += partyCard();
   if (!S.friendsOff) h += `<div class="stack" style="gap:10px">${findForm(true)}${foundList()}</div>`;
   if (fresh.length) h += `<button class="card row" data-act="open" data-id="${esc(fresh[0].id)}" style="border:0;background:var(--sun);color:#111827;text-align:left;cursor:pointer;font:inherit">${giftIcon(28, '#111827')}
     <span style="flex:1"><b style="display:block;font-weight:600">${esc(names(givers(fresh[0])))} thought of you</b><span style="font-size:13px">${fresh.length > 1 ? `${fresh.length} gifts are waiting.` : 'A gift is waiting.'} Tap to open.</span></span></button>`;

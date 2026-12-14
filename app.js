@@ -411,12 +411,12 @@ function favNudge() {
   return `<div class="card row" style="gap:12px;background:#fff;border:1px solid var(--line)">${heart(26, '#2563eb')}<span style="flex:1;font-size:14px"><b style="display:block;font-weight:600">Pick your local favorites</b>So your people know where to treat you on your birthday.</span><span class="stack" style="gap:6px"><button class="btn s" data-act="favmode">Pick</button><button class="btn ghost s" data-act="favlater">Not now</button></span></div>`;
 }
 function header() {
-  // Home on the left, the logo centered, the menu (your profile, settings and notifications) on the right.
+  // The logo centered (it goes Home), the menu (your profile, gifts, settings and notifications) on the right.
   const n = S.notesOn ? unread() : 0, on = S.tab === 'me' || S.tab === 'notes' || S.tab === 'wallet';
   const btn = 'width:44px;height:44px;border-radius:50%;display:grid;place-items:center;text-decoration:none;position:relative;flex:none';
   const svg = d => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   return `<div style="display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:8px">
-    <a href="#home" aria-label="Home" style="${btn};background:${S.tab === 'home' && !S.open ? 'var(--soft)' : 'transparent'}">${svg('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/>')}</a>
+    <span aria-hidden="true"></span>
     <a href="#home" aria-label="Happy Birthday, go to Home" style="justify-self:center;display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit;min-width:0">${logo()}<span style="display:flex;flex-direction:column;gap:3px;min-width:0"><span style="font:800 22px/1.1 'Bricolage Grotesque',sans-serif;letter-spacing:-.02em;white-space:nowrap">Happy Birthday</span><span style="font-size:11.5px;line-height:1.3;color:var(--mute);font-weight:500;white-space:nowrap">Your people. Your places.<br>Your community.</span></span></a>
     <a href="#me" aria-label="Menu: your profile, settings and notifications${n ? ', ' + n + ' new' : ''}" style="${btn};background:${on ? 'var(--soft)' : 'transparent'}">${svg('<path d="M4 6h16M4 12h16M4 18h16"/>')}${n ? `<span aria-hidden="true" style="position:absolute;top:4px;right:4px;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;background:#dc2626;color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center;border:2px solid #fff">${n > 9 ? '9+' : n}</span>` : ''}</a></div>`;
 }

@@ -6,10 +6,11 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const DAY = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 const TINTS = ['#ffe3de','#e4deff','#d7f2dd','#c9e8ff','#fff1d1','#ffd9d3'];
+// 'flowers' stays only so flower gifts sent earlier keep their name; it is not offered any more.
 const GIFTS = [['coffee','Coffee','$5','#ffe3de'],['beer','Beer','$8','#fff1d1'],['cupcake','Cupcake','$6','#e4deff'],['flowers','Flowers','$25','#d7f2dd'],['book','A book','$15','#c9e8ff'],['custom','Something else','','#f4f1fb']];
 const AMOUNTS = [5, 10, 20, 25, 50];
 // Quick picks on the Send screen: [place type, label, usual amount, color]. Tapping one finds those places nearby.
-const QUICK = [['coffee', 'Coffee', 5, '#ffe3de'], ['drinks', 'Drinks', 10, '#fff1d1'], ['bakery', 'Bakery', 6, '#e4deff'], ['food', 'Dinner', 30, '#ffd9d3'], ['flowers', 'Flowers', 25, '#d7f2dd'], ['books', 'Books', 15, '#c9e8ff']];
+const QUICK = [['coffee', 'Coffee', 5, '#ffe3de'], ['drinks', 'Drinks', 10, '#fff1d1'], ['bakery', 'Bakery', 6, '#e4deff'], ['food', 'Dinner', 30, '#ffd9d3'], ['shop', 'Gift shop', 20, '#d7f2dd'], ['books', 'Books', 15, '#c9e8ff']];
 const TABS = ['home', 'circle', 'shop', 'me', 'wallet', 'notes'];
 const GOALS = [30, 50, 60, 100, 150];
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (_) { return null; } };
@@ -591,7 +592,7 @@ function vShop() {
   let res = '';
   if (S.searching) res = `<p class="mute" style="margin:0">Searching…</p>`;
   else if (S.searchErr) res = `<p class="mute" style="margin:0;color:#9b1c1c">${esc(S.searchErr)}</p>`;
-  else if (S.places) res = S.places.length ? `<div class="list">${S.places.map((p, i) => `<div class="row"><div style="flex:1"><b style="display:block;font-weight:600;font-size:15px">${esc(p.name)}</b><span class="mute" style="font-size:12px">${p.type ? esc(p.type) + ' · ' : ''}${p.rating ? esc(p.rating.toFixed(1)) + '★ · ' : ''}${esc(p.address)}</span></div><button class="btn s" data-act="local" data-id="${i}">Send money</button></div>`).join('')}</div><p class="mute" style="margin:0;font-size:12px">Local businesses only${S.hidden ? ` · ${S.hidden} ${S.hidden === 1 ? 'chain' : 'chains'} hidden` : ''} · Results from Google</p>` : `<p class="mute" style="margin:0">${S.hidden ? 'Only chains came up here, and Happy Birthday shows local businesses only. Try another kind of place, or a nearby town.' : 'No places found. Check the spelling, or change the city.'}</p>`;
+  else if (S.places) res = S.places.length ? `<div class="list">${S.places.map((p, i) => `<div class="row"><div style="flex:1"><b style="display:block;font-weight:600;font-size:15px">${esc(p.name)}</b><span class="mute" style="font-size:12px">${p.type ? esc(p.type) + ' · ' : ''}${p.rating ? esc(p.rating.toFixed(1)) + '★ · ' : ''}${esc(p.address)}</span></div><button class="btn s" data-act="local" data-id="${i}">Send money</button></div>`).join('')}</div>${S.next ? `<button class="btn line" data-act="moreplaces"${S.loadingMore ? ' disabled' : ''}>${S.loadingMore ? 'Loading…' : 'Load more places'}</button>` : S.places.length >= 8 ? `<p class="mute" style="margin:0;font-size:13px;text-align:center">That's every place Google has for this search. Try another kind of place above, or a nearby town.</p>` : ''}<p class="mute" style="margin:0;font-size:12px">Local businesses only${S.hidden ? ` · ${S.hidden} ${S.hidden === 1 ? 'chain' : 'chains'} hidden` : ''} · Results from Google</p>` : `<p class="mute" style="margin:0">${S.hidden ? 'Only chains came up here, and Happy Birthday shows local businesses only. Try another kind of place, or a nearby town.' : 'No places found. Check the spelling, or change the city.'}</p>`;
   const pin = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5e5873" stroke-width="2" aria-hidden="true" style="position:absolute;left:16px;top:50%;transform:translateY(-50%)"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>`;
   return `<div class="stack"><h1>Send a gift</h1>
   ${ps.length ? `<div class="stack" style="gap:8px"><label style="margin:0">Who's it for?</label><div class="pills" style="flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px">${ps.map(p => `<button class="pill" style="flex:none" aria-pressed="${p.uid === who}" data-act="for" data-id="${esc(p.uid)}">${esc(first(p.uid))}</button>`).join('')}</div></div>`
@@ -664,7 +665,7 @@ function vSheet() {
   return `<div class="sheet" data-act="sheetbg"><form class="stack" data-form="gift" role="dialog" aria-modal="true" aria-label="Send a gift">
     <div class="row" style="justify-content:space-between"><h2 style="font-size:22px">${c.chain ? 'Pass it on' : 'Send a gift'}</h2><button type="button" class="btn ghost s" data-act="cancel">Cancel</button></div>
     <div><label for="gt">To</label><select id="gt" name="to" required><option value="">Choose someone</option>${ps.map(p => `<option value="${esc(p.uid)}"${p.uid === c.to ? ' selected' : ''}>${esc(nm(p.uid))} · ${esc(when(p.n))}</option>`).join('')}</select></div>
-    ${kind === 'local' ? localPick(c) : `<div><label>Gift</label><div class="gifts">${GIFTS.map(g => `<button type="button" class="gift" style="background:${g[3]}" aria-pressed="${g[0] === kind}" data-act="kind" data-kind="${g[0]}">${g[1]}<small>${g[2] || 'you choose'}</small></button>`).join('')}</div></div>`}
+    ${kind === 'local' ? localPick(c) : `<div><label>Gift</label><div class="gifts">${GIFTS.filter(g => g[0] !== 'flowers').map(g => `<button type="button" class="gift" style="background:${g[3]}" aria-pressed="${g[0] === kind}" data-act="kind" data-kind="${g[0]}">${g[1]}<small>${g[2] || 'you choose'}</small></button>`).join('')}</div></div>`}
     ${kind === 'custom' ? `<div><label for="gl">What is it?</label><input id="gl" name="label" required maxlength="60" placeholder="Concert tickets, a new mug…" value="${esc(c.label || '')}"></div>` : ''}
     ${whenPick(c)}
     <div><label for="gn">Note</label><textarea id="gn" name="note" maxlength="280" placeholder="Thinking of you!">${esc(c.note || '')}</textarea></div>
@@ -710,23 +711,32 @@ async function claim(uid) {
   if (S.claims[k]) return flash(`${first(S.claims[k].by)} already has ${first(uid)}.`);
   await act(sb.from('claims').insert({target: uid, year: n.year, by_user: S.uid}), `You've got ${first(uid)}. Your circle can see it's covered.`);
 }
-async function searchPlaces() {
+async function searchPlaces(more) {
   if (!S.q && !S.zip) { S.searchErr = 'Type a business name, or a zip code to see what is nearby.'; render(); return; }
   if (S.zip && !AREA.test(S.zip)) { S.searchErr = 'Enter a zip code or city.'; render(); return; }
-  S.searching = true; S.searchErr = ''; render();
+  if (more && (!S.next || S.loadingMore)) return;
+  if (more) S.loadingMore = true; else { S.searching = true; S.searchErr = ''; S.next = null; S.loadingMore = false; }
+  render();
   const mine = S.searchSeq = (S.searchSeq || 0) + 1; // only the newest search may change the results
   try {
     const {data: {session}} = await sb.auth.getSession();
-    const r = await fetch(`/api/places?zip=${encodeURIComponent(S.zip)}&type=${encodeURIComponent(S.stype)}&q=${encodeURIComponent(S.q)}`, {headers: {Authorization: 'Bearer ' + (session?.access_token || '')}});
+    const r = await fetch(`/api/places?zip=${encodeURIComponent(S.zip)}&type=${encodeURIComponent(S.stype)}&q=${encodeURIComponent(S.q)}${more ? '&page=' + encodeURIComponent(S.next) : ''}`, {headers: {Authorization: 'Bearer ' + (session?.access_token || '')}});
     const j = await r.json().catch(() => ({}));
     if (mine !== S.searchSeq) return;
+    if (more) {
+      S.loadingMore = false; S.next = r.ok ? j.next || null : null;
+      if (!r.ok) { flash('Could not load more. Search again.'); render(); return; }
+      const have = new Set((S.places || []).map(p => p.place_id));
+      S.places = [...(S.places || []), ...(j.places || []).filter(p => !have.has(p.place_id))]; S.hidden = (S.hidden || 0) + (j.hidden || 0);
+      render(); return;
+    }
     if (!r.ok) { S.searchErr = j.error || 'Search failed. Try again.'; S.places = null; }
     else {
-      S.places = j.places || []; S.hidden = j.hidden || 0;
+      S.places = j.places || []; S.hidden = j.hidden || 0; S.next = j.next || null;
       // Only local businesses: a chain's name gets a friendly note instead of results.
       if (j.chain) { S.places = null; S.searchErr = `Happy Birthday only lists local, independent businesses, so ${S.q} isn't here. Try a local spot near them instead.`; }
     }
-  } catch (_) { if (mine !== S.searchSeq) return; S.searchErr = 'Search failed. Check your connection.'; S.places = null; }
+  } catch (_) { if (mine !== S.searchSeq) return; if (more) { S.loadingMore = false; flash('Could not load more. Check your connection.'); render(); return; } S.searchErr = 'Search failed. Check your connection.'; S.places = null; }
   S.searching = false; render();
 }
 function keep() {
@@ -829,6 +839,7 @@ document.addEventListener('click', async e => {
   if (a === 'copy') { const txt = `Join my circle on Happy Birthday: ${inviteLink(id)}`; try { await navigator.clipboard.writeText(txt); flash('Invite copied. Paste it in a text.'); } catch (_) { flash('Send this link: ' + inviteLink(id)); } }
   if (a === 'befriend') { const f = S.friends[id]; await befriend(id, t.dataset.name || f?.name); }
   if (a === 'unfriend') { const f = S.friends[id]; const nmx = f?.name || nm(id); if (f?.status !== 'accepted' || confirm(`Remove ${nmx} as a friend?`)) await act(sb.from('friendships').delete().eq('a', S.uid < id ? S.uid : id).eq('b', S.uid < id ? id : S.uid), f?.status === 'accepted' ? 'Friend removed.' : 'Request removed.'); }
+  if (a === 'moreplaces') { searchPlaces(true); return; }
   if (a === 'clearfind') { S.findQ = ''; S.found = null; render(); return; }
   if (a === 'copyadd') { const u = S.profiles[S.uid]?.username, l = S.myLink ? `${location.origin}/#friend-${S.myLink}` : `${location.origin}/#add-${u}`; try { await navigator.clipboard.writeText(`Add me on Happy Birthday: ${l}`); flash('Link copied. Paste it in a text.'); } catch (_) { flash('Send this link: ' + l); } }
   if (a === 'delcircle') { const c = S.circles[id];

@@ -11,7 +11,6 @@ const TYPES = {
   food: 'restaurants',
   drinks: 'bars',
   bakery: 'bakeries',
-  flowers: 'florists',
   shop: 'gift shops',
   books: 'bookstores',
 };
@@ -33,6 +32,9 @@ export default async function handler(req, res) {
   const zip = String(req.query.zip || '').trim().slice(0, 40);
   const type = TYPES[req.query.type] ? req.query.type : 'any';
   const words = String(req.query.q || '').trim().slice(0, 60);
+  // "Load more": Google's token for the next 20 results of the same search.
+  const more = String(req.query.page || '');
+  if (more && !/^[A-Za-z0-9_=-]{10,2000}$/.test(more)) return res.status(400).json({ error: 'Search again to see more.' });
   if (zip && !/^[A-Za-z0-9][A-Za-z0-9 ,.'-]{2,39}$/.test(zip)) return res.status(400).json({ error: 'Enter a zip code or city.' });
   if (!zip && !words) return res.status(400).json({ error: 'Type a business name, or a zip code to see what is nearby.' });
 
@@ -47,7 +49,7 @@ export default async function handler(req, res) {
   if (words && knownChain(words)) return res.status(200).json({ places: [], hidden: 0, chain: true });
   try {
     const found = [];
-    let pageToken = '';
+    let pageToken = more;
     // Chains get dropped, so read a second page of results when the first leaves too few.
     for (let page = 0; page < 2; page++) {
       const r = await fetch('https://places.googleapis.com/v1/places:searchText', {
@@ -81,7 +83,7 @@ export default async function handler(req, res) {
       photo: p.photos?.[0]?.name || '',
     }));
     const { kept, hidden } = localOnly(all);
-    res.status(200).json({ places: kept.map(({ website, ...p }) => p), hidden });
+    res.status(200).json({ places: kept.map(({ website, ...p }) => p), hidden, next: pageToken || null });
   } catch (e) {
     console.error('Places request failed', e);
     res.status(502).json({ error: 'Business search failed. Try again.' });

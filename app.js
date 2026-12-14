@@ -412,7 +412,7 @@ function favNudge() {
 }
 function header() {
   // Home on the left, the logo centered, the menu (your profile, settings and notifications) on the right.
-  const n = S.notesOn ? unread() : 0, on = S.tab === 'me' || S.tab === 'notes';
+  const n = S.notesOn ? unread() : 0, on = S.tab === 'me' || S.tab === 'notes' || S.tab === 'wallet';
   const btn = 'width:44px;height:44px;border-radius:50%;display:grid;place-items:center;text-decoration:none;position:relative;flex:none';
   const svg = d => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   return `<div style="display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:8px">
@@ -573,7 +573,7 @@ function vWallet() {
   const gs = Object.values(S.gifts).filter(g => g.to === S.uid).sort((a, b) => b.at - a.at);
   const shops = walletShops(), total = shops.reduce((a, s) => a + s.total, 0), waiting = shops.reduce((a, s) => a + s.waiting, 0);
   const thumb = s => { const img = potPhoto(s.spot); return `<div style="position:relative;width:48px;height:48px;flex:none;border-radius:12px;overflow:hidden;background:linear-gradient(135deg,#e8f0fe,#e8f0fe);display:grid;place-items:center;font:700 20px/1 'Bricolage Grotesque',sans-serif;color:#2563eb">${esc((s.name.match(/[A-Za-z0-9]/) || ['?'])[0].toUpperCase())}${img ? `<img src="${esc(img)}" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" onerror="this.remove()">` : ''}</div>`; };
-  return `<div class="stack">${header()}<h1>My gifts</h1>
+  return `<div class="stack">${header()}<a href="#me" class="btn line s" style="align-self:flex-start;border-color:#d1d5db;color:var(--ink);display:inline-grid;place-items:center;text-decoration:none">‹ Menu</a><h1>My gifts</h1>
   <div style="border-radius:22px;padding:20px;color:#fff;background:linear-gradient(135deg,#111827,#1f2937);box-shadow:0 10px 28px rgba(37,99,235,.3);display:flex;flex-direction:column;gap:18px;aspect-ratio:1.586;justify-content:space-between;box-sizing:border-box">
     <div class="row" style="justify-content:space-between;align-items:flex-start"><b style="font:800 20px/1 'Bricolage Grotesque',sans-serif">happy birthday.</b><span style="font-size:11px;font-weight:700;letter-spacing:.12em;opacity:.85">BIRTHDAY WALLET</span></div>
     <div><p style="margin:0;font:800 38px/1 'Bricolage Grotesque',sans-serif">${money2(total)}</p><p style="margin:6px 0 0;font-size:13px;opacity:.85">Total birthday gifts${waiting ? ` · ${money2(waiting)} on its way` : ''}</p></div>
@@ -733,6 +733,7 @@ const IC = {
   add: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/>',
   pass: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   heart: '<path d="M12 21s-7.5-4.6-9.6-9.4C.9 8.1 3 4.5 6.6 4.5c2.1 0 3.6 1.2 4.4 2.5h2c.8-1.3 2.3-2.5 4.4-2.5 3.6 0 5.7 3.6 4.2 7.1C19.5 16.4 12 21 12 21z"/>',
+  gift: '<rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8c-2-4-6-4-6-1.5S9 8 12 8zm0 0c2-4 6-4 6-1.5S15 8 12 8z"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
 };
@@ -759,6 +760,7 @@ function vMe() {
   ${S.photoMenu && photo(S.uid) ? `<div class="row" style="gap:8px"><label for="photo" class="btn line s" style="border-color:#d1d5db;color:var(--ink);cursor:pointer;display:inline-grid;place-items:center">Change photo</label><button class="btn ghost s" data-act="nophoto">Remove photo</button></div>` : ''}
   <div class="stack" style="gap:10px">`;
   if (S.notesOn) h += linkBar('#notes', 'menunotes', 'bell', 'Notifications', nn ? badge(`${nn > 9 ? '9+' : nn} new`, true) : '');
+  h += linkBar('#wallet', 'menugifts', 'gift', 'My gifts', got.length ? badge(got.length) : '');
   if (owe.length) h += bar('pay', 'pay', 'To pay', badge(`${owe.length} · ${usd(oweTotal)}`, true), owe.map(o => rowLine(esc(o.label), '', `<button class="btn s" data-act="pay" data-kind="${o.kind}" data-id="${esc(o.id)}">Pay ${totalOf(o.amount)}</button>`)).join(''));
   if (asks.length) h += bar('asks', 'add', 'Friend requests', badge(asks.length, true), asks.map(f => rowLine(`<b style="font-weight:600">${esc(f.name)}</b>`, `${f.username ? '@' + esc(f.username) + ' · ' : ''}wants to be friends`, `<button class="btn s" data-act="befriend" data-id="${esc(f.uid)}">Accept</button><button class="btn ghost s" data-act="unfriend" data-id="${esc(f.uid)}">Decline</button>`)).join(''));
   if (turn) h += bar('turn', 'pass', 'Your turn to pass it on', badge(1, true), `<p style="margin:0;font-size:14px">${esc(first(turn.at(-1).from))} sent you a gift. Send one to someone else.</p>${chainLine(turn, true)}<button class="btn" data-act="send" data-chain="${esc(turn[0].chain)}">Pass it on</button>`);

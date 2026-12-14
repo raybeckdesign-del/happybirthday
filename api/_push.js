@@ -23,6 +23,7 @@ function message(n) {
   const who = n.is_group ? `${n.actor_name.split(' ')[0]} and friends` : n.actor_name.split(' ')[0] || 'Someone';
   const them = n.subject_name.split(' ')[0] || 'a friend';
   if (n.kind === 'got') return { title: `🎁 ${who} sent you a gift`, body: 'Open it in Happy Birthday.', url: '/#wallet' };
+  if (n.kind === 'added') return { title: `💸 ${n.actor_name.split(' ')[0] || 'Someone'} added $${n.amount || ''} to ${them}'s birthday gift`, body: 'Tap to see the group gift, or add some too.', url: '/#home' };
   return { title: `🎉 ${who} just gifted ${them}`, body: `${them}'s birthday is coming up. Tap to send something too.`, url: '/#home' };
 }
 

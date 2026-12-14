@@ -12,7 +12,6 @@ const AMOUNTS = [5, 10, 20, 25, 50];
 // Quick picks on the Send screen: [place type, label, usual amount, color]. Tapping one finds those places nearby.
 const QUICK = [['coffee', 'Coffee', 5, '#ffe3de'], ['drinks', 'Drinks', 10, '#fff1d1'], ['bakery', 'Bakery', 6, '#e4deff'], ['food', 'Dinner', 30, '#ffd9d3'], ['shop', 'Gift shop', 20, '#d7f2dd'], ['books', 'Books', 15, '#c9e8ff']];
 const TABS = ['home', 'circle', 'shop', 'me', 'wallet', 'notes'];
-const GOALS = [30, 50, 60, 100, 150];
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (_) { return null; } };
 
 const S = {uid: null, email: '', profiles: {}, circles: {}, members: {}, claims: {}, gifts: {}, pots: {}, chips: {}, potsOff: true, friends: {}, friendsOff: true, findQ: '', found: null, pendingAdd: store('hb-add'), pendingFriend: store('hb-friend'), areaOn: false, photoOn: false, photoBase: '', pp: null, payOn: false, loaded: false, tab: 'home', open: null,
@@ -237,6 +236,7 @@ const fn = s => String(s || '').split(' ')[0] || 'Someone';
 function noteText(n) {
   const who = n.is_group ? `${fn(n.actor_name)} and friends` : fn(n.actor_name);
   if (n.kind === 'got') return `${who} sent you a gift 🎁`;
+  if (n.kind === 'added') return `${fn(n.actor_name)} added $${n.amount || ''} to ${fn(n.subject_name)}'s birthday gift 💸`;
   const b = n.subject && nextB(S.profiles[n.subject]?.birthday);
   return `${who} just gifted ${fn(n.subject_name)}${!b || b.days > 14 ? '' : b.days === 0 ? ' · it\'s their birthday today' : b.days === 1 ? ' · their birthday is tomorrow' : ` · their birthday is ${when(b)}`} 🎉`;
 }
@@ -414,36 +414,35 @@ function vCircle() {
     }
   }
   h += `<h2>Circles</h2><p class="mute" style="margin:0;font-size:14px">A circle is a family, friend group or team that looks after each other's birthdays.</p>
-  <div class="gifts"><button class="gift" style="background:#e4deff${S.circleAct === 'join' ? ';box-shadow:inset 0 0 0 2.5px var(--vio)' : ''}" aria-pressed="${S.circleAct === 'join'}" data-act="circleact" data-id="join"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1b1530" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block;margin-bottom:6px"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>Join a circle<small>With a code</small></button><button class="gift" style="background:#fff1d1${S.circleAct === 'start' ? ';box-shadow:inset 0 0 0 2.5px var(--vio)' : ''}" aria-pressed="${S.circleAct === 'start'}" data-act="circleact" data-id="start"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1b1530" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block;margin-bottom:6px"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Start a circle<small>For your group</small></button>${S.potsOff ? '' : `<button class="gift" style="background:#e6f7ee" data-act="groupgift"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1b1530" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block;margin-bottom:6px"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8c-2-4-6-4-6-1.5S9 8 12 8zm0 0c2-4 6-4 6-1.5S15 8 12 8z"/></svg>Group gift<small>Friends chip in</small></button>`}</div>
+  <div class="gifts"><button class="gift" style="background:#e4deff${S.circleAct === 'join' ? ';box-shadow:inset 0 0 0 2.5px var(--vio)' : ''}" aria-pressed="${S.circleAct === 'join'}" data-act="circleact" data-id="join"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1b1530" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block;margin-bottom:6px"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>Join a circle<small>With a code</small></button><button class="gift" style="background:#fff1d1${S.circleAct === 'start' ? ';box-shadow:inset 0 0 0 2.5px var(--vio)' : ''}" aria-pressed="${S.circleAct === 'start'}" data-act="circleact" data-id="start"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1b1530" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block;margin-bottom:6px"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Start a circle<small>For your group</small></button>${S.potsOff ? '' : `<button class="gift" style="background:#e6f7ee" data-act="groupgift"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1b1530" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block;margin-bottom:6px"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8c-2-4-6-4-6-1.5S9 8 12 8zm0 0c2-4 6-4 6-1.5S15 8 12 8z"/></svg>Group gift<small>Friends add money</small></button>`}</div>
   ${S.circleAct === 'join' ? `<form class="card stack" data-form="join" style="gap:10px"><h2>Join a circle</h2><div><label for="jc">Invite code</label><input id="jc" name="code" required maxlength="8" autocomplete="off" style="text-transform:uppercase"></div><button class="btn">Join</button></form>` : ''}
   ${S.circleAct === 'start' ? `<form class="card stack" data-form="circle" style="gap:10px"><h2>Start a circle</h2><div><label for="cn">Circle name</label><input id="cn" name="name" required maxlength="32" placeholder="Family, Friends, Work…"></div><button class="btn">Start circle</button></form>` : ''}</div>`;
   return h;
 }
-// Group gift card: the shop's photo, the goal, the top contributors.
+// Group gift card: the shop's photo, the running total, who added what. No goal: people add what they like.
 const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
 const potPhoto = s => /^places\/[A-Za-z0-9_-]+\/photos\/[A-Za-z0-9_-]+$/.test(s?.photo || '') ? `/api/photo?n=${encodeURIComponent(s.photo)}` : '';
 const personIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5e5873" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="10" r="3.2"/><path d="M6.2 18.4c1.3-2.2 3.4-3.4 5.8-3.4s4.5 1.2 5.8 3.4"/></svg>';
 function vPot(p) {
-  const total = potTotal(p.id), cs = chipsOf(p.id), me = S.chips[p.id + '_' + S.uid], pct = Math.min(100, Math.round(total / p.goal * 100)), full = total >= p.goal;
+  const total = potTotal(p.id), cs = chipsOf(p.id), me = S.chips[p.id + '_' + S.uid];
   const n = cs.length, b = nextB(S.profiles[p.to]?.birthday), img = potPhoto(p.spot);
   const left = !b ? '' : b.days === 0 ? 'Birthday is today' : b.days === 1 ? '1 day remaining' : `${b.days} days remaining`;
   const sorted = [...cs].sort((x, y) => y.amount - x.amount), top = sorted.length > 4 ? sorted.slice(0, 3) : sorted, rest = sorted.slice(top.length);
-  const line = (who, amt) => `<div class="row" style="gap:10px;font-size:15px">${personIcon}<span style="flex:1">${who}</span><b style="font-weight:600">$${amt}</b></div>`;
+  const line = (who, amt, at) => `<div class="row" style="gap:10px;font-size:15px">${personIcon}<span style="flex:1">${who}${at ? ` <span class="mute" style="font-size:12px">· ${esc(ago(new Date(at).toISOString()))}</span>` : ''}</span><b style="font-weight:600">$${amt}</b></div>`;
   return `<div class="card" style="background:#fff;border-radius:22px;display:flex;flex-direction:column;gap:14px">
     <div class="row" style="gap:14px;align-items:flex-start">
       <div style="position:relative;width:84px;height:84px;flex:none;border-radius:16px;overflow:hidden;background:linear-gradient(135deg,#e4deff,#ffe3de);display:grid;place-items:center">${img ? `<img src="${esc(img)}" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" onerror="this.remove()">` : ''}${giftIcon(34, '#5b3df5')}</div>
       <div style="flex:1;min-width:0"><b style="display:block;font:700 18px/1.25 'Bricolage Grotesque',sans-serif;color:var(--ink)">${esc(first(p.to))}'s Birthday Gift</b>
         <span style="display:block;font-size:15px;margin-top:4px">${esc(p.spot?.name || 'A local spot')}${p.spot?.type ? ` · <span class="mute">${esc(p.spot.type)}</span>` : ''}</span>
-        <span class="mute" style="display:block;font-size:13px;margin-top:2px">${n} ${n === 1 ? 'friend' : 'friends'} contributing${left ? ' · ' + left : ''}</span></div></div>
-    <div class="row" style="align-items:baseline;gap:8px"><b style="font:700 26px/1 'Bricolage Grotesque',sans-serif;color:#1f7a4a">$${total}</b><span class="mute" style="flex:1;font-size:14px">of $${p.goal} goal</span><b style="font-weight:600">${pct}%</b></div>
-    <div style="height:10px;border-radius:5px;background:#eeedf2;overflow:hidden;margin-top:-6px" role="progressbar" aria-valuemin="0" aria-valuemax="${p.goal}" aria-valuenow="${total}" aria-label="Collected"><div style="height:100%;width:${pct}%;background:#1f7a4a;border-radius:5px"></div></div>
-    ${n ? `<div class="stack" style="gap:10px">${top.map(c => line(c.uid === S.uid ? 'You' : esc(first(c.uid)), c.amount)).join('')}${rest.length ? line('Other contributors', rest.reduce((a, c) => a + c.amount, 0)) : ''}</div>` : ''}
+        <span class="mute" style="display:block;font-size:13px;margin-top:2px">${n} ${n === 1 ? 'friend' : 'friends'} added money${left ? ' · ' + left : ''}</span></div></div>
+    <div class="row" style="align-items:baseline;gap:8px"><b style="font:700 30px/1 'Bricolage Grotesque',sans-serif;color:#1f7a4a">$${total}</b><span class="mute" style="font-size:14px">added so far</span></div>
+    ${n ? `<div class="stack" style="gap:10px">${top.map(c => line(c.uid === S.uid ? 'You added' : `${esc(first(c.uid))} added`, c.amount, c.at)).join('')}${rest.length ? line(`${rest.length} others added`, rest.reduce((a, c) => a + c.amount, 0)) : ''}</div>` : ''}
     ${S.payOn && cs.some(c => c.paid) ? `<p class="mute" style="margin:-4px 0 0;font-size:13px">$${cs.filter(c => c.paid).reduce((a, c) => a + c.amount, 0)} paid so far</p>` : ''}
     <div class="row" style="gap:8px;flex-wrap:wrap">
-      ${me?.paid ? `<span class="chip" style="background:#e6f7ee;color:#0e5a34">Your part: $${me.amount} · Paid ✓</span>` : `<button class="btn s${me ? ' line' : ''}" style="${me ? 'border-color:#1f9d55;color:#0e5a34' : ''}" data-act="chip" data-id="${esc(p.id)}">${me ? `Your part: $${me.amount} · Change` : 'Chip in'}</button>${me && S.payOn ? `<button class="btn s" data-act="pay" data-kind="chip" data-id="${esc(p.id)}">Pay ${totalOf(me.amount)}</button>` : ''}`}
-      ${p.by === S.uid ? `<button class="btn dark s" data-act="sendpot" data-id="${esc(p.id)}"${total ? '' : ' disabled'}>${full ? `It's full! Send to ${esc(first(p.to))}` : `Send to ${esc(first(p.to))} now`}</button>${cs.some(c => c.paid) ? '' : `<button class="btn ghost s" data-act="cancelpot" data-id="${esc(p.id)}">Cancel</button>`}` : `<span class="mute" style="font-size:12px">Started by ${esc(first(p.by))}</span>`}
+      ${me?.paid ? `<span class="chip" style="background:#e6f7ee;color:#0e5a34">You added $${me.amount} · Paid ✓</span>` : `<button class="btn s${me ? ' line' : ''}" style="${me ? 'border-color:#1f9d55;color:#0e5a34' : ''}" data-act="chip" data-id="${esc(p.id)}">${me ? `You added $${me.amount} · Change` : 'Add money'}</button>${me && S.payOn ? `<button class="btn s" data-act="pay" data-kind="chip" data-id="${esc(p.id)}">Pay ${totalOf(me.amount)}</button>` : ''}`}
+      ${p.by === S.uid ? `<button class="btn dark s" data-act="sendpot" data-id="${esc(p.id)}"${total ? '' : ' disabled'}>Send to ${esc(first(p.to))} now</button>${cs.some(c => c.paid) ? '' : `<button class="btn ghost s" data-act="cancelpot" data-id="${esc(p.id)}">Cancel</button>`}` : `<span class="mute" style="font-size:12px">Started by ${esc(first(p.by))}</span>`}
     </div>
-    <div style="background:#f6f5f9;border-radius:12px;padding:12px;text-align:center;font-weight:600;font-size:14px">${n ? `One gift. ${n < WORDS.length ? WORDS[n] : n} ${n === 1 ? 'friend' : 'friends'}. One local business.` : 'One gift. Your friends. One local business.'}</div>
+    <div style="background:#f6f5f9;border-radius:12px;padding:12px;text-align:center;font-weight:600;font-size:14px">${n ? `One gift. ${n < WORDS.length ? WORDS[n] : n} ${n === 1 ? 'friend' : 'friends'}. One local business.` : 'Add money and it becomes one gift from everyone.'}</div>
   </div>`;
 }
 function giftCard(g) {
@@ -523,7 +522,7 @@ const feeNote = () => !feeOf(1) ? '' : S.fee.flat > 0 ? ` A service fee of ${S.f
 function toPay() {
   const out = [];
   for (const g of Object.values(S.gifts)) if (g.from === S.uid && !g.pot && g.amount > 0 && !g.paid) out.push({kind: 'gift', id: g.id, amount: g.amount, label: `${g.label} for ${first(g.to)}`});
-  for (const c of Object.values(S.chips)) { const p = S.pots[c.pot]; if (c.uid === S.uid && !c.paid && p) out.push({kind: 'chip', id: p.id, amount: c.amount, label: `Your part for ${first(p.to)} at ${p.spot?.name || 'a local spot'}`}); }
+  for (const c of Object.values(S.chips)) { const p = S.pots[c.pot]; if (c.uid === S.uid && !c.paid && p) out.push({kind: 'chip', id: p.id, amount: c.amount, label: `Money you added for ${first(p.to)} at ${p.spot?.name || 'a local spot'}`}); }
   return out;
 }
 let ppLoad = null;
@@ -594,7 +593,7 @@ function vShop() {
   else if (S.places) res = S.places.length ? `<div class="list">${S.places.map((p, i) => `<div class="row"><div style="flex:1"><b style="display:block;font-weight:600;font-size:15px">${esc(p.name)}</b><span class="mute" style="font-size:12px">${p.type ? esc(p.type) + ' · ' : ''}${p.rating ? esc(p.rating.toFixed(1)) + '★ · ' : ''}${esc(p.address)}</span></div><button class="btn s" data-act="local" data-id="${i}">Send money</button></div>`).join('')}</div>${S.next ? `<button class="btn line" data-act="moreplaces"${S.loadingMore ? ' disabled' : ''}>${S.loadingMore ? 'Loading…' : 'Load more places'}</button>` : S.places.length >= 8 ? `<p class="mute" style="margin:0;font-size:13px;text-align:center">That's every place Google has for this search. Try another kind of place above, or a nearby town.</p>` : ''}<p class="mute" style="margin:0;font-size:12px">Local businesses only${S.hidden ? ` · ${S.hidden} ${S.hidden === 1 ? 'chain' : 'chains'} hidden` : ''} · Results from Google</p>` : `<p class="mute" style="margin:0">${S.hidden ? 'Only chains came up here, and Happy Birthday shows local businesses only. Try another kind of place, or a nearby town.' : 'No places found. Check the spelling, or change the city.'}</p>`;
   const pin = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5e5873" stroke-width="2" aria-hidden="true" style="position:absolute;left:16px;top:50%;transform:translateY(-50%)"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>`;
   return `<div class="stack">${header()}<h1>${S.wantGroup ? 'Start a group gift' : 'Send a gift'}</h1>
-  ${S.wantGroup ? `<div class="card row" style="gap:10px;background:#e6f7ee;color:#0e5a34;position:relative;padding-right:44px"><span style="font-size:14px"><b style="display:block;font-weight:600;color:var(--ink)">Group gift</b>Pick who it's for and a local place. Friends in your circle chip in toward one goal.</span><button data-act="nogroup" aria-label="Just me instead" title="Just me instead" style="all:unset;cursor:pointer;position:absolute;top:10px;right:10px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:#0e5a34;font-size:18px">✕</button></div>` : ''}
+  ${S.wantGroup ? `<div class="card row" style="gap:10px;background:#e6f7ee;color:#0e5a34;position:relative;padding-right:44px"><span style="font-size:14px"><b style="display:block;font-weight:600;color:var(--ink)">Group gift</b>Pick who it's for and a local place. Friends add money, and it becomes one gift.</span><button data-act="nogroup" aria-label="Just me instead" title="Just me instead" style="all:unset;cursor:pointer;position:absolute;top:10px;right:10px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:#0e5a34;font-size:18px">✕</button></div>` : ''}
   ${ps.length ? `<div class="stack" style="gap:8px"><label style="margin:0">Who's it for?</label><div class="pills" style="flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px">${ps.map(p => `<button class="pill" style="flex:none" aria-pressed="${p.uid === who}" data-act="for" data-id="${esc(p.uid)}">${esc(first(p.uid))}</button>`).join('')}</div></div>`
     : `<p class="mute" style="margin:0">Add friends first: <a href="#circle">find friends</a>.</p>`}
   ${who ? `<p style="margin:-4px 0 0;font-size:13px;${S.profiles[who]?.area ? 'color:var(--vio);font-weight:600' : 'color:#9b1c1c'}">${S.profiles[who]?.area ? `📍 ${esc(first(who))}'s city: ${esc(S.profiles[who].area)}` : `${esc(first(who))} hasn't added a city to their profile yet`}${S.profiles[who]?.area && S.zip && S.zip !== S.profiles[who].area ? ' · you changed it below' : ''}</p>` : ''}
@@ -640,23 +639,21 @@ function localPick(c) {
   const lo = card ? sp.min : 1, hi = card ? sp.max : 500, amts = card ? [...new Set([sp.min, ...AMOUNTS.filter(v => v > sp.min && v < sp.max), ...(sp.max <= 100 ? [sp.max] : [100])])].slice(0, 6) : AMOUNTS;
   if (card) c.group = false;
   return `<div class="card row" style="background:#e6f7ee;color:#0e5a34">${card && sp.image ? `<img src="${esc(sp.image)}" alt="" style="width:48px;height:48px;object-fit:contain;border-radius:10px;background:#fff">` : ''}<div><p class="tag" style="font-size:11px">${card ? 'Gift card' : 'Money to spend at'}</p><h2 style="margin-top:4px">${esc(sp.name)}</h2><p style="margin:2px 0 0;font-size:13px">${card ? `$${lo} to $${hi}. A real card they can use right away.` : esc(sp.address)}</p></div></div>
-    ${S.potsOff || card ? '' : `<div><label>Who's giving?</label><div class="two"><button type="button" class="pill" style="height:44px" aria-pressed="${!c.group}" data-act="group" data-id="0">Just me</button><button type="button" class="pill" style="height:44px" aria-pressed="${!!c.group}" data-act="group" data-id="1">Chip in with friends</button></div></div>`}
-    ${c.group ? `<div><label for="gg">Total to collect</label><div class="pills" style="margin-bottom:10px">${GOALS.map(v => `<button type="button" class="pill" aria-pressed="${+c.goal === v}" data-act="goal" data-id="${v}">$${v}</button>`).join('')}</div>
-    <input id="gg" name="goal" type="number" inputmode="numeric" min="5" max="2000" step="1" required value="${esc(c.goal || '')}" aria-label="Total to collect in dollars"></div>` : ''}
-    <div><label for="ga">${c.group ? 'Your part' : 'Amount'}</label><div class="pills" style="margin-bottom:10px">${amts.map(v => `<button type="button" class="pill" aria-pressed="${+c.amount === v}" data-act="amt" data-id="${v}">$${v}</button>`).join('')}</div>
+    ${S.potsOff || card ? '' : `<div><label>Who's giving?</label><div class="two"><button type="button" class="pill" style="height:44px" aria-pressed="${!c.group}" data-act="group" data-id="0">Just me</button><button type="button" class="pill" style="height:44px" aria-pressed="${!!c.group}" data-act="group" data-id="1">With friends</button></div></div>`}
+    <div><label for="ga">${c.group ? 'You add' : 'Amount'}</label><div class="pills" style="margin-bottom:10px">${amts.map(v => `<button type="button" class="pill" aria-pressed="${+c.amount === v}" data-act="amt" data-id="${v}">$${v}</button>`).join('')}</div>
     <input id="ga" name="amount" type="number" inputmode="numeric" min="${lo}" max="${hi}" step="1" required value="${esc(c.amount || '')}" aria-label="Amount in dollars"></div>`;
 }
 function vChip(c) {
   const p = S.pots[c.pot]; if (!p) return '';
   const total = potTotal(p.id), me = S.chips[p.id + '_' + S.uid];
-  return `<div class="sheet" data-act="sheetbg"><form class="stack" data-form="chip" role="dialog" aria-modal="true" aria-label="Chip in">
-    <div class="row" style="justify-content:space-between"><h2 style="font-size:22px">Chip in for ${esc(first(p.to))}</h2><button type="button" class="btn ghost s" data-act="cancel">Cancel</button></div>
-    <div class="card" style="background:#e6f7ee;color:#0e5a34"><p class="tag" style="font-size:11px">Money to spend at</p><h2 style="margin-top:4px">${esc(p.spot?.name || 'a local spot')}</h2><p style="margin:2px 0 0;font-size:13px">$${total} of $${p.goal} so far</p></div>
-    <div><label for="ga">Your part</label><div class="pills" style="margin-bottom:10px">${AMOUNTS.map(v => `<button type="button" class="pill" aria-pressed="${+c.amount === v}" data-act="amt" data-id="${v}">$${v}</button>`).join('')}</div>
-    <input id="ga" name="amount" type="number" inputmode="numeric" min="1" max="500" step="1" required value="${esc(c.amount || '')}" aria-label="Your part in dollars"></div>
+  return `<div class="sheet" data-act="sheetbg"><form class="stack" data-form="chip" role="dialog" aria-modal="true" aria-label="Add money">
+    <div class="row" style="justify-content:space-between"><h2 style="font-size:22px">Add money for ${esc(first(p.to))}</h2><button type="button" class="btn ghost s" data-act="cancel">Cancel</button></div>
+    <div class="card" style="background:#e6f7ee;color:#0e5a34"><p class="tag" style="font-size:11px">Money to spend at</p><h2 style="margin-top:4px">${esc(p.spot?.name || 'a local spot')}</h2><p style="margin:2px 0 0;font-size:13px">$${total} added so far</p></div>
+    <div><label for="ga">How much?</label><div class="pills" style="margin-bottom:10px">${AMOUNTS.map(v => `<button type="button" class="pill" aria-pressed="${+c.amount === v}" data-act="amt" data-id="${v}">$${v}</button>`).join('')}</div>
+    <input id="ga" name="amount" type="number" inputmode="numeric" min="1" max="500" step="1" required value="${esc(c.amount || '')}" aria-label="Amount in dollars"></div>
     <div><label for="gn">Add a line for the card</label><input id="gn" name="note" maxlength="140" placeholder="Happy birthday!" value="${esc(c.note || '')}"></div>
     <p class="mute" style="margin:0">Early version: no money changes hands yet. This is a promise you make good on.</p>
-    <button class="btn">${me ? 'Update my part' : 'Chip in'}</button>${me ? `<button type="button" class="btn ghost" data-act="unchip" data-id="${esc(p.id)}">Take my part back</button>` : ''}</form></div>`;
+    <button class="btn">${me ? 'Update' : 'Add money'}</button>${me ? `<button type="button" class="btn ghost" data-act="unchip" data-id="${esc(p.id)}">Take my money back</button>` : ''}</form></div>`;
 }
 function vSheet() {
   const c = S.compose; if (!c) return '';
@@ -670,7 +667,7 @@ function vSheet() {
     ${whenPick(c)}
     <div><label for="gn">Note</label><textarea id="gn" name="note" maxlength="280" placeholder="Thinking of you!">${esc(c.note || '')}</textarea></div>
     <p class="mute" style="margin:0">${c.spot?.product && S.cardsOn ? `You'll pay with Venmo or PayPal next.${feeNote()} Then they get a real ${esc(c.spot.name)} gift card.` : S.payOn && kind === 'local' ? `You'll pay with Venmo or PayPal next.${feeNote()}` : 'Early version: no money changes hands yet. This is a promise you make good on.'}</p>
-    ${c.group ? `<p class="mute" style="margin:0">Your circle sees it on their Home screen and can chip in. ${esc(c.to ? first(c.to) : 'They')} won't see it until you send it.</p>` : ''}
+    ${c.group ? `<p class="mute" style="margin:0">Your friends see it on their Home screen and can add money. ${esc(c.to ? first(c.to) : 'They')} won't see it until you send it.</p>` : ''}
     <button class="btn">${c.chain ? 'Pass it on' : c.group ? 'Start group gift' : 'Send'}</button></form></div>`;
 }
 function render() {
@@ -741,7 +738,7 @@ async function searchPlaces(more) {
 }
 function keep() {
   const f = $('.sheet form'), c = S.compose; if (!f || !c) return;
-  for (const k of ['to', 'note', 'label', 'amount', 'goal']) if (f.elements[k]) c[k] = f.elements[k].value;
+  for (const k of ['to', 'note', 'label', 'amount']) if (f.elements[k]) c[k] = f.elements[k].value;
 }
 // Picking who it's for loads places near THEM. Never leave someone else's city or results on screen.
 function pickFor(uid) {
@@ -803,6 +800,7 @@ document.addEventListener('click', async e => {
     const n = S.notes.find(x => String(x.id) === id); if (!n) return;
     if (n.kind === 'got' && n.gift && S.gifts[n.gift]) { S.open = n.gift; S.tab = 'home'; history.replaceState(null, '', '#home'); render(); scrollTo(0, 0); }
     else if (n.kind === 'got') go('wallet');
+    else if (n.kind === 'added') { go('home'); setTimeout(() => document.querySelector(`[data-act=chip][data-id="${n.pot}"]`)?.closest('.card')?.scrollIntoView({block: 'center'}), 80); }
     else { go('shop'); pickFor(n.subject); scrollTo(0, 0); }
   }
   if (a === 'when') { keep(); S.compose.later = id === '1'; render(); }
@@ -815,12 +813,11 @@ document.addEventListener('click', async e => {
     if (t.dataset.kind) { S.compose = {to: id || S.shopFor || '', chain: t.dataset.chain || '', kind: t.dataset.kind}; render(); }
     else { go('shop'); if (id && id !== S.shopFor) pickFor(id); scrollTo(0, 0); }
   }
-  if (a === 'local') { const p = S.places?.[+id]; if (p) { S.compose = {to: S.shopFor || '', chain: '', kind: 'local', spot: {name: p.name, address: p.address, place_id: p.place_id, ...(p.type ? {type: p.type} : {}), ...(p.photo ? {photo: p.photo} : {})}, amount: (!S.q && QUICK.find(x => x[0] === S.stype)?.[2]) || 10, ...(S.wantGroup && !S.potsOff ? {group: true, goal: 60} : {})}; render(); } }
+  if (a === 'local') { const p = S.places?.[+id]; if (p) { S.compose = {to: S.shopFor || '', chain: '', kind: 'local', spot: {name: p.name, address: p.address, place_id: p.place_id, ...(p.type ? {type: p.type} : {}), ...(p.photo ? {photo: p.photo} : {})}, amount: (!S.q && QUICK.find(x => x[0] === S.stype)?.[2]) || 10, ...(S.wantGroup && !S.potsOff ? {group: true} : {})}; render(); } }
   if (a === 'amt') { keep(); S.compose.amount = +id; render(); }
-  if (a === 'goal') { keep(); S.compose.goal = +id; render(); }
-  if (a === 'group') { keep(); S.compose.group = id === '1'; if (S.compose.group && !S.compose.goal) S.compose.goal = 60; render(); }
+  if (a === 'group') { keep(); S.compose.group = id === '1'; render(); }
   if (a === 'chip') { const me = S.chips[id + '_' + S.uid]; S.compose = {mode: 'chip', pot: id, amount: me?.amount || 20, note: me?.note || ''}; render(); }
-  if (a === 'unchip') { if (await act(sb.from('chips').delete().eq('pot', id).eq('user_id', S.uid), 'Your part was taken back.')) { S.compose = null; render(); } }
+  if (a === 'unchip') { if (await act(sb.from('chips').delete().eq('pot', id).eq('user_id', S.uid), 'Your money was taken back.')) { S.compose = null; render(); } }
   if (a === 'sendpot') { const p = S.pots[id], n = chipsOf(id).length, total = potTotal(id); if (p && await act(sb.rpc('send_pot', {p: id}))) pushNow(), flash(`Sent! ${first(p.to)} gets $${total} to spend at ${p.spot?.name || 'a local spot'}, from ${n} ${n === 1 ? 'person' : 'people'}.`); }
   if (a === 'cancelpot') { const p = S.pots[id]; if (p && confirm(`Cancel the group gift for ${first(p.to)}? Everyone's parts are removed.`)) await act(sb.from('pots').delete().eq('id', id), 'Group gift canceled.'); }
   if (a === 'stype') {
@@ -904,21 +901,20 @@ document.addEventListener('submit', async e => {
       const c = S.compose, amount = Math.round(+f.amount.value), p = S.pots[c.pot];
       if (!p || !(amount >= 1 && amount <= 500)) { flash('Choose an amount from $1 to $500.'); return; }
       const r = await act(sb.from('chips').upsert({pot: c.pot, user_id: S.uid, amount, note: f.note.value.trim()}, {onConflict: 'pot,user_id'}));
-      if (r) { S.compose = null; flash(`You're in for $${amount}. ${first(p.to)} gets one gift from everyone.`); if (S.payOn) setTimeout(() => openPay({kind: 'chip', id: c.pot, amount, label: `Your part for ${first(p.to)}: $${amount} at ${p.spot?.name || 'a local spot'}`}), 50); }
+      if (r) { S.compose = null; pushNow(); flash(`You added $${amount}. ${first(p.to)} gets one gift from everyone.`); if (S.payOn) setTimeout(() => openPay({kind: 'chip', id: c.pot, amount, label: `Your part for ${first(p.to)}: $${amount} at ${p.spot?.name || 'a local spot'}`}), 50); }
     }
     if (kind === 'gift' && S.compose?.group) {
       const c = S.compose, to = f.to.value; if (!to) return;
-      const goal = Math.round(+f.goal.value), amount = Math.round(+f.amount.value);
-      if (!(goal >= 5 && goal <= 2000)) { flash('Choose a total from $5 to $2,000.'); return; }
-      if (!(amount >= 1 && amount <= 500 && amount <= goal)) { flash('Your part should be between $1 and the total.'); return; }
+      const amount = Math.round(+f.amount.value), goal = 2000; // no goal: the database still wants a number, so use the most allowed
+      if (!(amount >= 1 && amount <= 500)) { flash('Choose an amount from $1 to $500.'); return; }
       const id = uuid();
       if (!await act(sb.from('pots').insert({id, to_user: to, created_by: S.uid, spot: c.spot, goal, note: f.note.value.trim()}))) return;
       if (!await act(sb.from('chips').insert({pot: id, user_id: S.uid, amount}))) return;
       const n = nextB(S.profiles[to]?.birthday);
       if (n && n.days <= 30 && !S.claims[to + '_' + n.year]) await act(sb.from('claims').insert({target: to, year: n.year, by_user: S.uid}));
       S.compose = null; S.tab = 'home'; if (location.hash !== '#home') history.replaceState(null, '', '#home');
-      flash(`Group gift started. Your circle can chip in from Home.`);
-      if (S.payOn) setTimeout(() => openPay({kind: 'chip', id, amount, label: `Your part for ${first(to)}: $${amount} at ${c.spot.name}`}), 50);
+      flash(`Group gift started. Friends can add money from Home.`);
+      if (S.payOn) setTimeout(() => openPay({kind: 'chip', id, amount, label: `You add for ${first(to)}: $${amount} at ${c.spot.name}`}), 50);
     }
     else if (kind === 'gift') {
       const c = S.compose, to = f.to.value; if (!to) return;

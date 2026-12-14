@@ -105,3 +105,9 @@ Place search drops chains and big companies (`api/_chains.js`), using three sign
 the business website (chain locations link to store-locator pages), and the same name or website showing up
 3+ times in one search. To let a business through, add its name to `ALLOW` in that file; to block one, add it to `CHAINS`.
 Searches ask Google for each place's website, which Google bills at a higher tier than before.
+
+## Group gifts: add money, no goal
+
+Group gifts have no goal. Friends add what they like; the card shows the running total and who added what.
+When someone adds money, the person who started it and everyone who already added get a notification
+("Ray added $20 to Jacqui's birthday gift"). Run `supabase/group-adds.sql` once in Supabase for those notifications.

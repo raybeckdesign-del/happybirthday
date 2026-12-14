@@ -1,4 +1,4 @@
--- Service fee on each payment (10% with a $1.50 minimum by default; see api/_fee.js).
+-- Service fee on each payment (5% + $0.99 by default; see api/_fee.js).
 -- Run once in Supabase: SQL Editor -> New query -> paste -> Run. Safe to run again.
 alter table public.payments add column if not exists fee_cents int not null default 0;
 alter table public.payments drop constraint if exists payments_fee_cents_check;

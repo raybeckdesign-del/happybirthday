@@ -605,8 +605,9 @@ function vShop() {
     <div class="row" style="gap:8px"><input name="q" type="search" class="search" placeholder="Search a local place" aria-label="Search a local place" maxlength="60" autocomplete="off" value="${esc(S.q)}" style="flex:1"><button class="btn">Search</button></div>
     <div style="position:relative">${pin}<input name="zip" class="search" style="background-image:none;width:100%;box-sizing:border-box" placeholder="${who && S.areaOn && !S.profiles[who].area ? `${esc(first(who))} hasn't added a city. Type one` : 'City or zip code'}" aria-label="City or zip code" autocomplete="postal-code" maxlength="40" value="${esc(S.zip)}"></div>
   </form>
+  <button class="gift" style="width:100%;flex-direction:row;justify-content:center;gap:10px;padding:14px;background:#f4f1fb${!S.q && S.stype === 'any' && S.places ? ';box-shadow:inset 0 0 0 2.5px var(--vio)' : ''}" aria-pressed="${!S.q && S.stype === 'any' && !!S.places}" data-act="stype" data-id="any"><span aria-hidden="true" style="font-size:22px;line-height:1">🏘️</span>Browse all local shops</button>
   <div class="gifts">${QUICK.map(([k, l, amt, bg, icon]) => `<button class="gift" style="background:${bg}${!S.q && S.stype === k ? ';box-shadow:inset 0 0 0 2.5px var(--vio)' : ''}" aria-pressed="${!S.q && S.stype === k}" data-act="stype" data-id="${k}"><span aria-hidden="true" style="font-size:22px;line-height:1">${icon}</span><span style="line-height:1.2;text-align:center">${l}</span></button>`).join('')}</div>
-  ${res ? `<div class="stack" id="places" style="gap:10px;scroll-margin-top:16px">${S.places?.length ? `<h2>${!S.q && QUICK.find(x => x[0] === S.stype)?.[1] || 'Places'}${S.zip ? ' near ' + esc(S.zip) : ''}</h2>` : ''}${res}</div>` : ''}
+  ${res ? `<div class="stack" id="places" style="gap:10px;scroll-margin-top:16px">${S.places?.length ? `<h2>${S.q ? 'Places' : QUICK.find(x => x[0] === S.stype)?.[1] || 'All local shops'}${S.zip ? ' near ' + esc(S.zip) : ''}</h2>` : ''}${res}</div>` : ''}
   </div>`;
 }
 // Everything Home shows in cards also lives here, so hiding it from Home loses nothing.
@@ -826,8 +827,8 @@ document.addEventListener('click', async e => {
   if (a === 'cancelpot') { const p = S.pots[id]; if (p && confirm(`Cancel the group gift for ${first(p.to)}? Everyone's parts are removed.`)) await act(sb.from('pots').delete().eq('id', id), 'Group gift canceled.'); }
   if (a === 'stype') {
     const zi = document.querySelector('form[data-form=search] [name=zip]'); if (zi) S.zip = zi.value.trim();
-    S.stype = S.stype === id && !S.q && S.places && !S.searchErr ? 'any' : id; S.q = '';
-    if (!S.zip) { S.places = null; S.searchErr = `Add a city or zip code to see ${(QUICK.find(x => x[0] === id)?.[1] || 'places').toLowerCase()} spots near them.`; render(); document.querySelector('form[data-form=search] [name=zip]')?.focus(); return; }
+    S.stype = id !== 'any' && S.stype === id && !S.q && S.places && !S.searchErr ? 'any' : id; S.q = '';
+    if (!S.zip) { S.places = null; S.searchErr = id === 'any' ? 'Add a city or zip code to browse local shops near them.' : `Add a city or zip code to see ${(QUICK.find(x => x[0] === id)?.[1] || 'places').toLowerCase()} spots near them.`; render(); document.querySelector('form[data-form=search] [name=zip]')?.focus(); return; }
     await searchPlaces(); document.getElementById('places')?.scrollIntoView({behavior: 'smooth', block: 'start'});
   }
   if (a === 'shopfor') { go('shop'); pickFor(id); }

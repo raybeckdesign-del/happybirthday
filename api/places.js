@@ -1,9 +1,11 @@
 // Finds local businesses by zip code with Google Places (New) Text Search.
 // The Google key stays here on the server (GOOGLE_PLACES_API_KEY in Vercel settings);
 // only signed-in app users can search, so strangers can't spend your Google credit.
-// Only local, independent businesses are shown: chains are dropped (see api/_chains.js).
+// Only local, independent businesses are shown: chains are dropped (api/_chains.js), and so is
+// any business with more than 5 locations (api/_branches.js).
 
 import { knownChain, localOnly } from './_chains.js';
+import { dropBigChains } from './_branches.js';
 
 // The tiles on Send a gift (QUICK in app.js), as Google searches.
 const TYPES = {
@@ -100,9 +102,9 @@ export default async function handler(req, res) {
       // Take turns from each search so the list mixes cafés, shops, restaurants and so on.
       const seen = new Set(), lists = ok.map(([, r]) => r.value.places), all = [];
       for (let n = 0; lists.some((l) => n < l.length); n++) for (const l of lists) if (l[n] && !seen.has(l[n].id)) { seen.add(l[n].id); all.push(shape(l[n])); }
-      const { kept, hidden } = localOnly(all);
+      const lo = localOnly(all), big = await dropBigChains(lo.kept);
       const next = packTokens(ok.filter(([, r]) => r.value.next).map(([i, r]) => [i, r.value.next]));
-      return res.status(200).json({ places: kept.map(({ website, ...p }) => p), hidden, next });
+      return res.status(200).json({ places: big.kept.map(({ website, ...p }) => p), hidden: lo.hidden + big.hidden, next });
     }
 
     const found = [];
@@ -116,8 +118,8 @@ export default async function handler(req, res) {
       pageToken = got.next;
       if (!pageToken || localOnly(found.map((p) => ({ name: p.displayName?.text, website: p.websiteUri }))).kept.length >= 8) break;
     }
-    const { kept, hidden } = localOnly(found.map(shape));
-    res.status(200).json({ places: kept.map(({ website, ...p }) => p), hidden, next: pageToken || null });
+    const lo = localOnly(found.map(shape)), big = await dropBigChains(lo.kept);
+    res.status(200).json({ places: big.kept.map(({ website, ...p }) => p), hidden: lo.hidden + big.hidden, next: pageToken || null });
   } catch (e) {
     console.error('Places request failed', e);
     res.status(502).json({ error: 'Business search failed. Try again.' });

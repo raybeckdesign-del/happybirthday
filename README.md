@@ -103,7 +103,10 @@ Each payment's fee is saved in `payments.fee_cents`; `supabase/fees.sql` has a q
 
 Place search drops corporations and national chains (`api/_chains.js`): a list of national brands, plus the
 corporate store-locator systems big brands use (locations.brand.com, stores.brand.com, Yext links). A local business
-with a few shops in the area (a surf shop in Belmar and Asbury Park) is kept. To let a business through, add its name to `ALLOW` in that file; to block one, add it to `CHAINS`.
+with a few shops in the area (a surf shop in Belmar and Asbury Park) is kept.
+Any business with **more than 5 locations** is hidden too (`api/_branches.js`): its name is searched nationwide and
+the results sharing its website are counted. Each website is checked once and saved for 180 days in `chain_counts`
+(run `supabase/branches.sql`), at most 20 new checks per search, so the extra Google cost stays small. To let a business through, add its name to `ALLOW` in that file; to block one, add it to `CHAINS`.
 Searches ask Google for each place's website, which Google bills at a higher tier than before.
 
 ## Group gifts: add money, no goal

@@ -25,6 +25,9 @@ const EXACT = new Set(CHAINS.filter(c => c.startsWith('=')).map(c => norm(c.slic
 const OK = new Set(ALLOW.map(norm));
 const OK_START = ALLOW.map(norm);
 
+// True for a business on the ALLOW list (always shown).
+export const allowed = name => { const n = norm(name); return OK.has(n) || OK_START.some(c => n.startsWith(c)); };
+
 // True when the name is a known chain: "Starbucks", "Starbucks Coffee", "The Home Depot #123".
 export function knownChain(name) {
   const n = norm(name);

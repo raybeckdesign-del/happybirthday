@@ -324,7 +324,7 @@ function vHome() {
   const ps = people(), circles = myCircles();
   const fresh = Object.values(S.gifts).filter(g => g.to === S.uid && !g.thanked).sort(byTime);
   const nudge = ps.find(p => !p.claim && p.n.days <= 14);
-  let h = `<div class="stack">${header()}`;
+  let h = `<div class="stack">${header()}<p style="margin:2px 0 0;text-align:center;font:700 min(14px,3.5vw)/1.35 'Bricolage Grotesque',Inter,sans-serif;color:var(--ink);white-space:nowrap" id="locals">No corporate chains. No online giants. Locals Only.</p>`;
   if (!S.friendsOff) h += `<div class="stack" style="gap:10px">${findForm(true)}${foundList()}</div>`;
   if (fresh.length) h += `<button class="card row" data-act="open" data-id="${esc(fresh[0].id)}" style="border:0;background:var(--sun);color:#1b1530;text-align:left;cursor:pointer;font:inherit">${giftIcon(28, '#1b1530')}
     <span style="flex:1"><b style="display:block;font-weight:600">${esc(names(givers(fresh[0])))} thought of you</b><span style="font-size:13px">${fresh.length > 1 ? `${fresh.length} gifts are waiting.` : 'A gift is waiting.'} Tap to open.</span></span></button>`;

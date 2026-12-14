@@ -577,7 +577,7 @@ function vShop() {
   let res = '';
   if (S.searching) res = `<p class="mute" style="margin:0">Searching…</p>`;
   else if (S.searchErr) res = `<p class="mute" style="margin:0;color:#9b1c1c">${esc(S.searchErr)}</p>`;
-  else if (S.places) res = S.places.length ? `<div class="list">${S.places.map((p, i) => `<div class="row"><div style="flex:1"><b style="display:block;font-weight:600;font-size:15px">${esc(p.name)}</b><span class="mute" style="font-size:12px">${p.type ? esc(p.type) + ' · ' : ''}${p.rating ? esc(p.rating.toFixed(1)) + '★ · ' : ''}${esc(p.address)}</span></div><button class="btn s" data-act="local" data-id="${i}">Send money</button></div>`).join('')}</div><p class="mute" style="margin:0;font-size:12px">Results from Google</p>` : `<p class="mute" style="margin:0">No places found. Check the spelling, or change the city.</p>`;
+  else if (S.places) res = S.places.length ? `<div class="list">${S.places.map((p, i) => `<div class="row"><div style="flex:1"><b style="display:block;font-weight:600;font-size:15px">${esc(p.name)}</b><span class="mute" style="font-size:12px">${p.type ? esc(p.type) + ' · ' : ''}${p.rating ? esc(p.rating.toFixed(1)) + '★ · ' : ''}${esc(p.address)}</span></div><button class="btn s" data-act="local" data-id="${i}">Send money</button></div>`).join('')}</div><p class="mute" style="margin:0;font-size:12px">Local businesses only${S.hidden ? ` · ${S.hidden} ${S.hidden === 1 ? 'chain' : 'chains'} hidden` : ''} · Results from Google</p>` : `<p class="mute" style="margin:0">${S.hidden ? 'Only chains came up here, and Happy Birthday shows local businesses only. Try another kind of place, or a nearby town.' : 'No places found. Check the spelling, or change the city.'}</p>`;
   const cards = S.cardsOn ? brandList(true) : '';
   const pin = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5e5873" stroke-width="2" aria-hidden="true" style="position:absolute;left:16px;top:50%;transform:translateY(-50%)"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>`;
   return `<div class="stack"><h1>Send a gift</h1>
@@ -711,13 +711,9 @@ async function searchPlaces() {
     if (mine !== S.searchSeq) return;
     if (!r.ok) { S.searchErr = j.error || 'Search failed. Try again.'; S.places = null; }
     else {
-      S.places = j.places || [];
-      // Searching a company by name: also offer "anywhere" money, in any of their stores or online.
-      if (S.q) {
-        const ql = S.q.toLowerCase(), hit = S.places.find(p => p.name.toLowerCase().startsWith(ql));
-        const brand = hit ? hit.name.slice(0, S.q.length) : S.q.replace(/(^|\s)\S/g, c => c.toUpperCase());
-        S.places.unshift({place_id: null, name: brand, address: 'Anywhere: any of their locations, or online', type: '', anywhere: true});
-      }
+      S.places = j.places || []; S.hidden = j.hidden || 0;
+      // Only local businesses: a chain's name gets a friendly note instead of results.
+      if (j.chain) { S.places = null; S.searchErr = `Happy Birthday only lists local, independent businesses, so ${S.q} isn't here. Try a local spot near them instead.`; }
     }
   } catch (_) { if (mine !== S.searchSeq) return; S.searchErr = 'Search failed. Check your connection.'; S.places = null; }
   S.searching = false; render();

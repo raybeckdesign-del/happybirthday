@@ -1,6 +1,9 @@
 // Finds local businesses by zip code with Google Places (New) Text Search.
 // The Google key stays here on the server (GOOGLE_PLACES_API_KEY in Vercel settings);
 // only signed-in app users can search, so strangers can't spend your Google credit.
+// Only local, independent businesses are shown: chains are dropped (see api/_chains.js).
+
+import { knownChain, localOnly } from './_chains.js';
 
 const TYPES = {
   any: 'local businesses',
@@ -40,33 +43,44 @@ export default async function handler(req, res) {
   }
 
   const textQuery = zip ? `${words || TYPES[type]} in ${zip}` : words;
+  // Someone typed a chain's name: say so instead of spending a Google search.
+  if (words && knownChain(words)) return res.status(200).json({ places: [], hidden: 0, chain: true });
   try {
-    const r = await fetch('https://places.googleapis.com/v1/places:searchText', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Goog-Api-Key': process.env.GOOGLE_PLACES_API_KEY,
-        'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.rating,places.userRatingCount,places.primaryTypeDisplayName,places.businessStatus',
-      },
-      body: JSON.stringify({ textQuery, pageSize: 20, languageCode: 'en' }),
-    });
-    const data = await r.json();
-    if (!r.ok) {
-      console.error('Places error', r.status, JSON.stringify(data).slice(0, 500));
-      const why = String(data?.error?.message || data?.error?.status || r.status).slice(0, 200);
-      return res.status(502).json({ error: `Google said: ${why}` });
+    const found = [];
+    let pageToken = '';
+    // Chains get dropped, so read a second page of results when the first leaves too few.
+    for (let page = 0; page < 2; page++) {
+      const r = await fetch('https://places.googleapis.com/v1/places:searchText', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Goog-Api-Key': process.env.GOOGLE_PLACES_API_KEY,
+          'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.rating,places.userRatingCount,places.primaryTypeDisplayName,places.businessStatus,places.websiteUri,nextPageToken',
+        },
+        body: JSON.stringify({ textQuery, pageSize: 20, languageCode: 'en', ...(pageToken ? { pageToken } : {}) }),
+      });
+      const data = await r.json();
+      if (!r.ok) {
+        if (page) break; // keep what the first page found
+        console.error('Places error', r.status, JSON.stringify(data).slice(0, 500));
+        const why = String(data?.error?.message || data?.error?.status || r.status).slice(0, 200);
+        return res.status(502).json({ error: `Google said: ${why}` });
+      }
+      found.push(...(data.places || []).filter((p) => !p.businessStatus || p.businessStatus === 'OPERATIONAL'));
+      pageToken = data.nextPageToken || '';
+      if (!pageToken || localOnly(found.map((p) => ({ name: p.displayName?.text, website: p.websiteUri }))).kept.length >= 8) break;
     }
-    const places = (data.places || [])
-      .filter((p) => !p.businessStatus || p.businessStatus === 'OPERATIONAL')
-      .map((p) => ({
-        place_id: p.id,
-        name: p.displayName?.text || 'Unnamed business',
-        address: p.formattedAddress || '',
-        rating: p.rating || null,
-        reviews: p.userRatingCount || 0,
-        type: p.primaryTypeDisplayName?.text || '',
-      }));
-    res.status(200).json({ places });
+    const all = found.map((p) => ({
+      place_id: p.id,
+      name: p.displayName?.text || 'Unnamed business',
+      address: p.formattedAddress || '',
+      rating: p.rating || null,
+      reviews: p.userRatingCount || 0,
+      type: p.primaryTypeDisplayName?.text || '',
+      website: p.websiteUri || '',
+    }));
+    const { kept, hidden } = localOnly(all);
+    res.status(200).json({ places: kept.map(({ website, ...p }) => p), hidden });
   } catch (e) {
     console.error('Places request failed', e);
     res.status(502).json({ error: 'Business search failed. Try again.' });

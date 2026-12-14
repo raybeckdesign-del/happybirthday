@@ -98,3 +98,10 @@ Run `supabase/fees.sql` once in Supabase. Set the fee in Vercel → Settings →
 
 Fee = the bigger of `FEE_MIN` and `FEE_FLAT + FEE_PERCENT% of the gift`. Set `FEE_PERCENT` and `FEE_FLAT` to 0 to turn it off.
 Each payment's fee is saved in `payments.fee_cents`; `supabase/fees.sql` has a query that totals them by month.
+
+## Local businesses only
+
+Place search drops chains and big companies (`api/_chains.js`), using three signals: a list of national chains,
+the business website (chain locations link to store-locator pages), and the same name or website showing up
+3+ times in one search. To let a business through, add its name to `ALLOW` in that file; to block one, add it to `CHAINS`.
+Searches ask Google for each place's website, which Google bills at a higher tier than before.

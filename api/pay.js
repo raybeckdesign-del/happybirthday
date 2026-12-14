@@ -11,7 +11,7 @@ const env = name => String(process.env[name] || '').replace(/\s+/g, '');
 // Never show a key in an error message.
 const hideKeys = t => String(t).replace(/"[^"]*"|'[^']*'/g, '[hidden]').replace(/sb_secret_\S*|sb_publishable_\S*|eyJ[\w.-]{20,}/g, '[hidden]');
 
-import { cardsOn, catalog, deliverCard, checkCards } from './_cards.js';
+import { cardsOn, deliverCard, checkCards } from './_cards.js';
 import { db, signedInUser } from './_db.js';
 import { feeCents } from './_fee.js';
 
@@ -46,12 +46,8 @@ async function whatIsOwed(user, kind, id) {
   if (kind === 'gift') {
     const [g] = await db(`gifts?id=eq.${id}&select=id,from_user,amount,label,paid_at,spot`);
     if (!g || g.from_user !== user.id || g.paid_at || !(g.amount > 0)) return null;
-    // A brand gift card: make sure it can actually be bought before taking any money.
-    if (g.spot?.product && cardsOn()) {
-      const b = (await catalog()).find(p => p.id === g.spot.product);
-      if (!b) throw Object.assign(new Error('That gift card brand is not available right now. Pick another one.'), { tell: true, plain: true });
-      if (!(g.amount >= b.min && g.amount <= b.max)) throw Object.assign(new Error(`${b.name} gift cards are $${b.min} to $${b.max}.`), { tell: true, plain: true });
-    }
+    // Brand gift cards are no longer sold (local businesses only). Cards paid for earlier still get delivered.
+    if (g.spot?.product) throw Object.assign(new Error('Brand gift cards are no longer offered. Send money for a local business instead.'), { tell: true, plain: true });
     return { amount: g.amount, label: g.label || 'A gift' };
   }
   if (kind === 'chip') {
@@ -165,10 +161,7 @@ export default async function handler(req, res) {
       if (pay.kind === 'gift' && cardsOn()) await deliverCard(db, pay.ref).catch(e => console.error('card', hideKeys(e?.message || e)));
       return res.status(200).json({ ok: true, method });
     }
-    if (action === 'catalog') {
-      if (!cardsOn()) return res.status(200).json({ brands: [] });
-      return res.status(200).json({ brands: await catalog() });
-    }
+    if (action === 'catalog') return res.status(200).json({ brands: [] }); // brand gift cards are no longer sold
 
     // The recipient (or sender) asks again for a paid brand gift's card, e.g. after a hiccup.
     if (action === 'card') {

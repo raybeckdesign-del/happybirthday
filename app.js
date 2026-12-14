@@ -7,12 +7,6 @@ const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','
 const DAY = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 const TINTS = ['#ffe3de','#e4deff','#d7f2dd','#c9e8ff','#fff1d1','#ffd9d3'];
 const GIFTS = [['coffee','Coffee','$5','#ffe3de'],['beer','Beer','$8','#fff1d1'],['cupcake','Cupcake','$6','#e4deff'],['flowers','Flowers','$25','#d7f2dd'],['book','A book','$15','#c9e8ff'],['custom','Something else','','#f4f1fb']];
-const BRANDS = [
-  ['Amazon', 'Money to spend on anything at Amazon. From $10', '#fff1d1', 'An Amazon gift', {name: 'Amazon', address: 'Online at amazon.com'}],
-  ['YETI', 'Tumblers, coolers and gear. From $25', '#c9e8ff', 'A YETI gift'],
-  ['Barnes & Noble', 'Any book, any genre. From $10', '#d7f2dd', 'A Barnes & Noble gift'],
-  ['Your brand here', 'Partner stores join the shop soon', '#f4f1fb', 'A gift']
-];
 const AMOUNTS = [5, 10, 20, 25, 50];
 // Quick picks on the Send screen: [place type, label, usual amount, color]. Tapping one finds those places nearby.
 const QUICK = [['coffee', 'Coffee', 5, '#ffe3de'], ['drinks', 'Drinks', 10, '#fff1d1'], ['bakery', 'Bakery', 6, '#e4deff'], ['food', 'Dinner', 30, '#ffd9d3'], ['flowers', 'Flowers', 25, '#d7f2dd'], ['books', 'Books', 15, '#c9e8ff']];
@@ -24,10 +18,9 @@ const S = {uid: null, email: '', profiles: {}, circles: {}, members: {}, claims:
   pendingJoin: store('hb-join'), failed: '', circle: null, shopFor: '', compose: null, auth: 'start',
   zip: '', stype: 'any', q: '', places: null, searching: false, searchErr: ''};
 let sb = null, potCh = null;
-// Real brand gift cards (Tremendous). S.tc = server says they're set up; S.cardsOn = table exists too.
+// Brand gift cards (Tremendous) are no longer sold: local businesses only. These keep cards sent earlier working.
 Object.assign(S, {notes: [], notesOn: false, push: '', schedOn: false});
-Object.assign(S, {tc: null, cardsOn: false, cards: {}, brands: null, brandsErr: '', brandQ: '', cardAsked: {}});
-const FEATURED = ['Amazon', 'YETI', 'Starbucks', 'Target', 'Barnes & Noble', 'DoorDash', 'Uber Eats', 'Sephora', 'Nike', 'Home Depot', 'Lowe', 'Chipotle', 'Best Buy', 'Apple'];
+Object.assign(S, {tc: null, cardsOn: false, cards: {}, cardAsked: {}});
 const isCard = g => !!g?.spot?.product;
 const AREA = /^[A-Za-z0-9][A-Za-z0-9 ,.'-]{2,39}$/;
 // A real place: a 5-digit zip (or ZIP+4), or a town name with letters. A 3-digit phone area code is not enough.
@@ -461,12 +454,36 @@ function giftCard(g) {
     <div class="row" style="justify-content:space-between;gap:8px;align-items:flex-end"><span style="font-size:13px">From ${esc(names(from))}</span>${isCard(g) ? `<span style="font-size:12px;font-weight:600;opacity:.9">${S.cards[g.id]?.status === 'ready' ? 'Tap to use' : ''}</span>` : g.code ? `<span style="font:600 13px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em;opacity:.9">${esc(fmtCode(g.code))}</span>` : ''}</div>
   </button>`;
 }
+// Birthday Wallet: one total, and a balance for each local shop people sent money for.
+// For now a balance is everything received; spending at the shop with one card comes later.
+function walletShops() {
+  const shops = new Map();
+  for (const g of Object.values(S.gifts)) {
+    if (g.to !== S.uid || !(g.amount > 0) || !g.spot?.name || isCard(g)) continue;
+    const key = g.spot.place_id || g.spot.name.toLowerCase(), paid = !S.payOn || giftPaid(g);
+    const s = shops.get(key) || {name: g.spot.name, spot: g.spot, total: 0, waiting: 0, from: new Set(), last: g};
+    if (paid) s.total += g.amount; else s.waiting += g.amount;
+    givers(g).forEach(u => s.from.add(u));
+    if (g.at > s.last.at) { s.last = g; if (potPhoto(g.spot)) s.spot = g.spot; }
+    shops.set(key, s);
+  }
+  return [...shops.values()].sort((x, y) => y.total - x.total || y.waiting - x.waiting);
+}
+const money2 = n => '$' + n.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 function vWallet() {
   const gs = Object.values(S.gifts).filter(g => g.to === S.uid).sort((a, b) => b.at - a.at);
+  const shops = walletShops(), total = shops.reduce((a, s) => a + s.total, 0), waiting = shops.reduce((a, s) => a + s.waiting, 0);
+  const thumb = s => { const img = potPhoto(s.spot); return `<div style="position:relative;width:48px;height:48px;flex:none;border-radius:12px;overflow:hidden;background:linear-gradient(135deg,#e4deff,#ffe3de);display:grid;place-items:center;font:700 20px/1 'Bricolage Grotesque',sans-serif;color:#5b3df5">${esc((s.name.match(/[A-Za-z0-9]/) || ['?'])[0].toUpperCase())}${img ? `<img src="${esc(img)}" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" onerror="this.remove()">` : ''}</div>`; };
   return `<div class="stack"><h1>My gifts</h1>
-  <p class="mute" style="margin:0;font-size:14px">Gift cards from people who remembered you. Tap one to see the notes and say thanks.</p>
-  ${gs.length ? gs.map(giftCard).join('') : `<div class="card" style="background:#e4deff"><h2>Nothing here yet</h2><p style="margin:6px 0 0;font-size:14px">When someone in your circle sends you something, it shows up here as a gift card.</p></div>`}
-  <p class="mute">${S.cardsOn ? `Brand gift cards are real${S.tc?.live ? '' : ' (test cards in practice mode)'}. Money for local places is still a promise for now.` : 'Early version: these are promises with a gift code, not spendable cards yet.'}</p></div>`;
+  <div style="border-radius:22px;padding:20px;color:#fff;background:linear-gradient(135deg,#3a1fd1,#5b3df5 55%,#8b5cf6);box-shadow:0 10px 28px rgba(91,61,245,.3);display:flex;flex-direction:column;gap:18px;aspect-ratio:1.586;justify-content:space-between;box-sizing:border-box">
+    <div class="row" style="justify-content:space-between;align-items:flex-start"><b style="font:800 20px/1 'Bricolage Grotesque',sans-serif">happy birthday.</b><span style="font-size:11px;font-weight:700;letter-spacing:.12em;opacity:.85">BIRTHDAY WALLET</span></div>
+    <div><p style="margin:0;font:800 38px/1 'Bricolage Grotesque',sans-serif">${money2(total)}</p><p style="margin:6px 0 0;font-size:13px;opacity:.85">Total birthday gifts${waiting ? ` · ${money2(waiting)} on its way` : ''}</p></div>
+    <div class="row" style="justify-content:space-between;align-items:flex-end;gap:8px"><span style="font:600 14px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em;white-space:nowrap">•••• •••• •••• ${new Date().getFullYear()}</span><span style="font-size:11px;font-weight:600;background:rgba(255,255,255,.2);border-radius:999px;padding:4px 10px;white-space:nowrap">Card coming soon</span></div>
+  </div>
+  ${shops.length ? `<div class="card stack" style="gap:2px;padding:6px 16px">${shops.map(s => `<button data-act="open" data-id="${esc(s.last.id)}" class="row" style="all:unset;cursor:pointer;display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #eeedf2">${thumb(s)}<span style="flex:1;min-width:0"><b style="display:block;font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(s.name)}</b><span class="mute" style="display:block;font-size:12px;line-height:1.35;margin-top:2px">Only at this shop · from ${esc(names([...s.from]))}</span></span><span style="text-align:right"><b style="display:block;font-weight:700;font-size:16px">${money2(s.total)}</b>${s.waiting ? `<span class="mute" style="font-size:11px">+${money2(s.waiting)} on its way</span>` : ''}</span></button>`).join('')}</div>
+  <p class="mute" style="margin:0;font-size:13px;text-align:center">One card. A gift balance for each local shop. Coming soon: tap your phone at the shop to spend it.</p>` : `<div class="card" style="background:#e4deff"><h2>Nothing here yet</h2><p style="margin:6px 0 0;font-size:14px">When someone sends you money for a local shop, it shows up here with its own balance.</p></div>`}
+  ${gs.length ? `<h2 style="margin-top:8px">Notes from your people</h2><p class="mute" style="margin:-8px 0 0;font-size:14px">Tap one to read the note and say thanks.</p>${gs.map(giftCard).join('')}` : ''}
+  <p class="mute">${S.payOn && S.pp?.live ? '' : 'Early version: balances are not spendable yet.'}</p></div>`;
 }
 /* ---------- paying with Venmo or PayPal ---------- */
 function giftPaid(g) { if (!S.payOn) return false; if (g.pot) { const cs = chipsOf(g.pot); return cs.length > 0 && cs.every(c => c.paid); } return g.paid && g.amount > 0; }
@@ -527,30 +544,12 @@ async function payApi(body) {
   if (!r.ok && !j.retry) throw new Error(j.error || 'The payment did not go through.');
   return j;
 }
-async function loadBrands() {
-  if (S.brands || S.brandsLoading) return;
-  S.brandsLoading = true;
-  try { S.brands = (await payApi({action: 'catalog'})).brands || []; S.brandsErr = ''; }
-  catch (e) { S.brandsErr = e.message; S.brands = null; }
-  S.brandsLoading = false; render();
-}
 async function askCard(g) {
   if (S.cardAsked[g.id]) return;
   S.cardAsked[g.id] = true;
   try { const r = await payApi({action: 'card', id: g.id}); if (r.status && r.status !== 'none') S.cards[g.id] = {status: r.status, link: r.link || S.cards[g.id]?.link}; }
   catch (_) {}
   render();
-}
-function brandList(merged) {
-  if (!S.brands) return merged && S.brandsErr ? '' : S.brandsErr ? `<p class="mute" style="margin:0;color:#9b1c1c">${esc(S.brandsErr)}</p>` : `<p class="mute" style="margin:0">Loading brands…</p>`;
-  const q = (merged ? S.q : S.brandQ).toLowerCase();
-  let list = q ? S.brands.filter(b => b.name.toLowerCase().includes(q))
-    : FEATURED.map(n => S.brands.find(b => b.name.toLowerCase().startsWith(n.toLowerCase()))).filter(Boolean);
-  if (!q && list.length < 6) list = [...new Set([...list, ...S.brands])];
-  list = list.slice(0, q ? 30 : merged ? 6 : 12);
-  if (!list.length && merged) return '';
-  if (!list.length) return `<p class="mute" style="margin:0">No gift card for “${esc(S.brandQ)}”. Try another brand, or search it under Any business.</p>`;
-  return `<div class="cards">${list.map(b => `<button class="bcard" data-act="brandcard" data-id="${esc(b.id)}">${b.image ? `<img src="${esc(b.image)}" alt="" loading="lazy">` : `<span class="bi">${esc(b.name.slice(0, 1))}</span>`}<b>${esc(b.name)}</b><small>$${b.min}–$${b.max}</small></button>`).join('')}</div>`;
 }
 function cardBox(g) {
   const c = S.cards[g.id];
@@ -588,26 +587,22 @@ async function openPay(o) {
   const cd = make(P.FUNDING.CARD); if (cd.isEligible()) cd.render('#pp-card');
 }
 function vShop() {
-  if (S.cardsOn && !S.brands && !S.brandsErr) setTimeout(loadBrands);
   const ps = people(), who = S.shopFor && S.profiles[S.shopFor] ? S.shopFor : '';
   let res = '';
   if (S.searching) res = `<p class="mute" style="margin:0">Searching…</p>`;
   else if (S.searchErr) res = `<p class="mute" style="margin:0;color:#9b1c1c">${esc(S.searchErr)}</p>`;
   else if (S.places) res = S.places.length ? `<div class="list">${S.places.map((p, i) => `<div class="row"><div style="flex:1"><b style="display:block;font-weight:600;font-size:15px">${esc(p.name)}</b><span class="mute" style="font-size:12px">${p.type ? esc(p.type) + ' · ' : ''}${p.rating ? esc(p.rating.toFixed(1)) + '★ · ' : ''}${esc(p.address)}</span></div><button class="btn s" data-act="local" data-id="${i}">Send money</button></div>`).join('')}</div><p class="mute" style="margin:0;font-size:12px">Local businesses only${S.hidden ? ` · ${S.hidden} ${S.hidden === 1 ? 'chain' : 'chains'} hidden` : ''} · Results from Google</p>` : `<p class="mute" style="margin:0">${S.hidden ? 'Only chains came up here, and Happy Birthday shows local businesses only. Try another kind of place, or a nearby town.' : 'No places found. Check the spelling, or change the city.'}</p>`;
-  const cards = S.cardsOn ? brandList(true) : '';
   const pin = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5e5873" stroke-width="2" aria-hidden="true" style="position:absolute;left:16px;top:50%;transform:translateY(-50%)"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>`;
   return `<div class="stack"><h1>Send a gift</h1>
   ${ps.length ? `<div class="stack" style="gap:8px"><label style="margin:0">Who's it for?</label><div class="pills" style="flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px">${ps.map(p => `<button class="pill" style="flex:none" aria-pressed="${p.uid === who}" data-act="for" data-id="${esc(p.uid)}">${esc(first(p.uid))}</button>`).join('')}</div></div>`
     : `<p class="mute" style="margin:0">Add friends first: <a href="#circle">find friends</a>.</p>`}
   ${who ? `<p style="margin:-4px 0 0;font-size:13px;${S.profiles[who]?.area ? 'color:var(--vio);font-weight:600' : 'color:#9b1c1c'}">${S.profiles[who]?.area ? `📍 ${esc(first(who))}'s city: ${esc(S.profiles[who].area)}` : `${esc(first(who))} hasn't added a city to their profile yet`}${S.profiles[who]?.area && S.zip && S.zip !== S.profiles[who].area ? ' · you changed it below' : ''}</p>` : ''}
   <form class="stack" data-form="search" style="gap:8px">
-    <div class="row" style="gap:8px"><input name="q" type="search" class="search" placeholder="Search a place or brand" aria-label="Search a place or brand" maxlength="60" autocomplete="off" value="${esc(S.q)}" style="flex:1"><button class="btn">Search</button></div>
+    <div class="row" style="gap:8px"><input name="q" type="search" class="search" placeholder="Search a local place" aria-label="Search a local place" maxlength="60" autocomplete="off" value="${esc(S.q)}" style="flex:1"><button class="btn">Search</button></div>
     <div style="position:relative">${pin}<input name="zip" class="search" style="background-image:none;width:100%;box-sizing:border-box" placeholder="${who && S.areaOn && !S.profiles[who].area ? `${esc(first(who))} hasn't added a city. Type one` : 'City or zip code'}" aria-label="City or zip code" autocomplete="postal-code" maxlength="40" value="${esc(S.zip)}"></div>
   </form>
   <div class="gifts">${QUICK.map(([k, l, amt, bg]) => `<button class="gift" style="background:${bg}${!S.q && S.stype === k ? ';box-shadow:inset 0 0 0 2.5px var(--vio)' : ''}" aria-pressed="${!S.q && S.stype === k}" data-act="stype" data-id="${k}">${l}<small>from $${amt}</small></button>`).join('')}</div>
   ${res ? `<div class="stack" id="places" style="gap:10px;scroll-margin-top:16px">${S.places?.length ? `<h2>${!S.q && QUICK.find(x => x[0] === S.stype)?.[1] || 'Places'}${S.zip ? ' near ' + esc(S.zip) : ''}</h2>` : ''}${res}</div>` : ''}
-  ${cards ? `<div class="stack" style="gap:10px"><h2>${S.q ? 'Gift cards' : 'Popular gift cards'}</h2>${cards}</div>` : ''}
-  ${!S.cardsOn && !S.q ? `<div class="stack" style="gap:10px"><h2>Featured brands</h2><div class="brands">${BRANDS.map((b, i) => `<div class="brand" style="background:${b[2]}"><h2>${esc(b[0])}</h2><p>${esc(b[1])}</p><button class="btn dark s" style="align-self:flex-start" data-act="brand" data-id="${i}">${who ? 'Send to ' + esc(first(who)) : 'Send a gift'}</button></div>`).join('')}</div></div>` : ''}
   </div>`;
 }
 // Everything Home shows in cards also lives here, so hiding it from Home loses nothing.
@@ -807,9 +802,7 @@ document.addEventListener('click', async e => {
     if (t.dataset.kind) { S.compose = {to: id || S.shopFor || '', chain: t.dataset.chain || '', kind: t.dataset.kind}; render(); }
     else { go('shop'); if (id && id !== S.shopFor) pickFor(id); scrollTo(0, 0); }
   }
-  if (a === 'brand') { const b = BRANDS[+id]; S.compose = b[4] ? {to: S.shopFor || '', chain: '', kind: 'local', spot: {...b[4]}, amount: 25} : {to: S.shopFor || '', chain: '', kind: 'custom', label: b[3]}; render(); }
   if (a === 'local') { const p = S.places?.[+id]; if (p) { S.compose = {to: S.shopFor || '', chain: '', kind: 'local', spot: {name: p.name, address: p.address, place_id: p.place_id, ...(p.type ? {type: p.type} : {}), ...(p.photo ? {photo: p.photo} : {})}, amount: (!S.q && QUICK.find(x => x[0] === S.stype)?.[2]) || 10}; render(); } }
-  if (a === 'brandcard') { const b = S.brands?.find(x => x.id === id); if (b) { S.compose = {to: S.shopFor || '', chain: '', kind: 'local', spot: {name: b.name, address: 'Gift card', product: b.id, image: b.image, min: b.min, max: b.max}, amount: Math.min(b.max, Math.max(b.min, 25))}; render(); } }
   if (a === 'amt') { keep(); S.compose.amount = +id; render(); }
   if (a === 'goal') { keep(); S.compose.goal = +id; render(); }
   if (a === 'group') { keep(); S.compose.group = id === '1'; if (S.compose.group && !S.compose.goal) S.compose.goal = 60; render(); }
@@ -890,7 +883,6 @@ document.addEventListener('submit', async e => {
       const r = await act(sb.rpc('create_circle', {circle_name: name}));
       if (r) { S.circle = r.data; flash(`${name} is ready. Tap Invite to bring people in.`); }
     }
-    if (kind === 'brands') { S.brandQ = f.q.value.trim(); }
     if (kind === 'find') { S.findQ = f.q.value.trim(); await findPeople(); }
     if (kind === 'join') await joinCode(f.code.value.trim().toUpperCase());
     if (kind === 'search') { S.zip = f.zip.value.trim(); S.q = f.q.value.trim(); await searchPlaces(); }

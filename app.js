@@ -400,13 +400,15 @@ function pulseLine() {
     : `<b style="font-weight:700">This month ${esc(place)}:</b> be the first to celebrate a birthday at a local shop.`;
   return `<div id="pulse" class="row" style="gap:8px;align-items:flex-start;padding:10px 14px;border:1px solid var(--line);border-radius:14px;font-size:13px;line-height:1.4">${pin}<span>${body}</span></div>`;
 }
+// Hidden with its ✕: only for that birthday. The person stays in "Birthdays coming up".
+const bdayHidden = p => (store('hb-hide-bday') || '').split(',').includes(p.uid + '_' + p.n.year);
 // The next birthday, front and center: their favorite local spots and who's already in.
 function bdayCard(p) {
   const uid = p.uid, n = p.n, f = esc(first(uid)), favs = favsOf(uid), c = p.claim;
   const head = n.days === 0 ? `It's ${f}'s birthday today!` : n.days === 1 ? `${f}'s birthday is tomorrow` : `${f}'s birthday is in ${n.days} days`;
   const pot = S.potsOff ? null : Object.values(S.pots).find(x => x.to === uid && !x.gift);
   const pc = pot ? chipsOf(pot.id).length : 0;
-  return `<div class="hero" id="bday"><p class="tag" style="color:#eef4ff;margin:0">🎂 Next birthday</p>
+  return `<div class="hero" id="bday" style="position:relative"><button data-act="hidebday" data-id="${esc(uid + '_' + n.year)}" aria-label="Hide ${f}'s birthday card" title="Hide" style="all:unset;cursor:pointer;position:absolute;top:10px;right:10px;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:18px">✕</button><p class="tag" style="color:#eef4ff;margin:0;padding-right:36px">🎂 Next birthday</p>
     <div class="row">${av(uid, 52)}<div style="min-width:0"><h2 style="font-size:21px;color:#fff">${head}</h2><p class="sub">${esc(when(n))} · ${p.circle === 'friends' ? 'Your friend' : esc(placeName(p.circle))}</p></div></div>
     ${favs.length ? `<div><p style="margin:0 0 8px;font-size:13px;color:#eef4ff;display:flex;gap:6px;align-items:center">${heart(14, '#eef4ff')} ${f}'s local favorites</p><div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:2px">${favs.map((s, i) => `<button data-act="treatfav" data-id="${esc(uid)}|${i}" style="all:unset;cursor:pointer;flex:none;display:flex;align-items:center;gap:8px;background:#fff;color:#111827;border-radius:14px;padding:6px 12px 6px 6px;font-size:14px;font-weight:600;max-width:220px">${spotThumb(s, 32)}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s.name)}</span></button>`).join('')}</div></div>`
       : `<p class="sub" style="margin:0">${f} hasn't picked local favorites yet. Treat them at a spot you know they love.</p>`}
@@ -448,7 +450,8 @@ function vHome() {
   const asks = Object.values(S.friends).filter(f => f.status === 'pending' && f.incoming);
   if (asks.length && onHome('asks')) h += asksCard(asks, true);
   if (!circles.length && !friendIds().length) return h + `<div class="hero"><p class="tag" style="color:#eef4ff">Start here</p><h2 style="font-size:22px">Your circle is empty</h2><p class="sub">Find friends by name, start a circle for your family or team, or join one with a code someone sent you.</p><a class="btn w" href="#circle" style="display:grid;place-items:center;text-decoration:none">Find friends or start a circle</a></div></div>`;
-  if (ps[0] && ps[0].n.days <= 30) h += bdayCard(ps[0]);
+  const bp = ps.find(p => p.n.days <= 30 && !bdayHidden(p));
+  if (bp) h += bdayCard(bp);
   h += favNudge();
   const pots = S.potsOff ? [] : openPots();
   if (pots.length && onHome('pots')) h += potsCard(pots, true);
@@ -943,6 +946,7 @@ document.addEventListener('click', async e => {
   if (a === 'unsched') { const g = S.gifts[id]; if (g && confirm(`Cancel the gift scheduled for ${first(g.to)}?`) && await act(sb.from('gifts').delete().eq('id', id))) { delete S.gifts[id]; flash('Scheduled gift cancelled.'); render(); } }
   if (a === 'unclaim') { const n = nextB(S.profiles[id]?.birthday); await act(sb.from('claims').delete().eq('target', id).eq('year', n.year).eq('by_user', S.uid)); }
   if (a === 'party') { go('party'); return; }
+  if (a === 'hidebday') { const l = (store('hb-hide-bday') || '').split(',').filter(Boolean); store('hb-hide-bday', [...l, id].slice(-60).join(',')); const who = S.profiles[id.split('_')[0]]; flash(`Hidden. ${who ? fn(who.name) + ' is' : 'They are'} still in Birthdays coming up.`); render(); return; }
   if (a === 'favmode') { startFavs(); return; }
   if (a === 'favlater') { store('hb-fav-later', '1'); render(); return; }
   if (a === 'favdone') { S.favMode = false; S.places = null; S.q = ''; S.zip = ''; S.searchErr = ''; go('me'); setTimeout(() => document.getElementById('favs')?.scrollIntoView({block: 'center'}), 60); return; }

@@ -406,13 +406,6 @@ function bdayCard(p) {
     ${c ? `<p style="margin:0;font-size:14px;color:#fff">✓ ${c.by === S.uid ? "You're treating them" : `${esc(first(c.by))} is treating them`}</p>` : ''}
     <div class="${c ? '' : 'two'}"><button class="btn w" data-act="shopfor" data-id="${esc(uid)}" style="${c ? 'width:100%' : ''}">Celebrate ${f}</button>${c ? '' : `<button class="btn o" data-act="claim" data-id="${esc(uid)}">I'll treat them</button>`}</div></div>`;
 }
-function favsSection() {
-  if (!S.favsOn) return '';
-  const favs = favsOf(S.uid);
-  return `<div class="card stack" id="favs" style="gap:10px;background:#fff;border:1px solid var(--line)"><div><h2 style="display:flex;gap:8px;align-items:center">${heart(18, '#2563eb')} Your local favorites</h2><p class="mute" style="margin:4px 0 0;font-size:14px">The local spots you love. Friends see them when your birthday comes up, so they know where to treat you.</p></div>
-    ${favs.length ? `<div>${favs.map((s, i) => `<div class="row" style="gap:12px;padding:8px 0;border-bottom:1px solid var(--line)">${spotThumb(s)}<span style="flex:1;min-width:0"><b style="display:block;font-weight:600;font-size:15px">${esc(s.name)}</b><span class="mute" style="font-size:12px">${s.type ? esc(s.type) + ' · ' : ''}${esc(town(s) || s.address || '')}</span></span><button data-act="unfav" data-id="${i}" aria-label="Remove ${esc(s.name)}" style="all:unset;cursor:pointer;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:var(--mute);font-size:16px">✕</button></div>`).join('')}</div>` : ''}
-    ${favs.length < 5 ? `<button class="btn ${favs.length ? 'line' : ''} s" style="align-self:flex-start" data-act="favmode">${favs.length ? 'Add another' : 'Pick your favorites'}</button>` : `<p class="mute" style="margin:0;font-size:13px">That's 5, the most you can pick. Remove one to add another.</p>`}</div>`;
-}
 function favNudge() {
   if (!S.favsOn || favsOf(S.uid).length || store('hb-fav-later')) return '';
   return `<div class="card row" style="gap:12px;background:#fff;border:1px solid var(--line)">${heart(26, '#2563eb')}<span style="flex:1;font-size:14px"><b style="display:block;font-weight:600">Pick your local favorites</b>So your people know where to treat you on your birthday.</span><span class="stack" style="gap:6px"><button class="btn s" data-act="favmode">Pick</button><button class="btn ghost s" data-act="favlater">Not now</button></span></div>`;
@@ -731,29 +724,51 @@ function vFavPick(res, pin) {
   <div class="gifts">${QUICK.map(([k, l]) => `<button class="gift" aria-pressed="${!S.q && S.stype === k}" data-act="stype" data-id="${k}">${ico(k)}<span style="line-height:1.2;text-align:center;margin-top:4px">${l}</span></button>`).join('')}</div>
   ${res ? `<div class="stack" id="places" style="gap:10px;scroll-margin-top:16px">${res}</div>` : ''}</div>`;
 }
-// Everything Home shows in cards also lives here, so hiding it from Home loses nothing.
-function meCards() {
-  const turn = waitingChain(), asks = Object.values(S.friends).filter(f => f.status === 'pending' && f.incoming);
-  const pots = S.potsOff ? [] : openPots(), sch = scheduled(), owe = S.payOn ? toPay() : [];
-  return (owe.length ? toPayCard(owe, false) : '') + (sch.length ? schedCard(sch, false) : '') + (turn ? turnCard(turn, false) : '') + (asks.length ? asksCard(asks, false) : '') + (pots.length ? potsCard(pots, false) : '');
+// The menu: you at the top, then one tidy bar per section. Tap a bar to open it.
+const IC = {
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 8.5 3 8.5H3S6 15 6 8"/><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0"/>',
+  pay: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>',
+  cal: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  group: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 20a6 6 0 0 0-2.5-5"/>',
+  add: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/>',
+  pass: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  heart: '<path d="M12 21s-7.5-4.6-9.6-9.4C.9 8.1 3 4.5 6.6 4.5c2.1 0 3.6 1.2 4.4 2.5h2c.8-1.3 2.3-2.5 4.4-2.5 3.6 0 5.7 3.6 4.2 7.1C19.5 16.4 12 21 12 21z"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+};
+const icon = k => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none">${IC[k]}</svg>`;
+const badge = (t, red) => `<span style="min-width:22px;height:22px;padding:0 8px;box-sizing:border-box;border-radius:11px;background:${red ? '#dc2626' : 'var(--soft)'};color:${red ? '#fff' : 'var(--ink)'};font-size:12px;font-weight:700;line-height:22px;text-align:center;white-space:nowrap">${t}</span>`;
+const barStyle = 'display:flex;align-items:center;gap:12px;width:100%;box-sizing:border-box;padding:14px 16px;text-decoration:none;color:inherit;font:600 15px Inter,sans-serif';
+function bar(key, ic, label, right, body) {
+  const open = !!S.meOpen?.[key];
+  return `<div id="bar-${key}" style="border:1px solid var(--line);border-radius:16px;overflow:hidden"><button data-act="mebar" data-id="${key}" aria-expanded="${open}" style="all:unset;cursor:pointer;${barStyle}">${icon(ic)}<span style="flex:1;text-align:left">${label}</span>${right || ''}<span aria-hidden="true" style="color:var(--mute);font-size:20px;transition:transform .15s;transform:rotate(${open ? 90 : 0}deg)">›</span></button>${open ? `<div class="stack" style="gap:10px;padding:4px 16px 16px">${body}</div>` : ''}</div>`;
 }
+const linkBar = (href, id, ic, label, right) => `<a href="${href}" id="${id}" style="border:1px solid var(--line);border-radius:16px;${barStyle}">${icon(ic)}<span style="flex:1">${label}</span>${right || ''}<span aria-hidden="true" style="color:var(--mute);font-size:20px">›</span></a>`;
+const rowLine = (main, sub, btn) => `<div class="row" style="gap:10px"><span style="flex:1;font-size:14px">${main}${sub ? `<br><span class="mute" style="font-size:12px">${sub}</span>` : ''}</span>${btn || ''}</div>`;
 function vMe() {
-  const sent = Object.values(S.gifts).filter(g => g.from === S.uid), got = Object.values(S.gifts).filter(g => g.to === S.uid);
-  const reached = new Set(sent.map(g => g.to)).size;
-  const nn = S.notesOn ? unread() : 0;
-  return `<div class="stack">${header()}
-  ${S.notesOn ? `<a href="#notes" id="menunotes" class="row" style="gap:12px;padding:14px 16px;border:1px solid var(--line);border-radius:16px;text-decoration:none;color:inherit"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8.5 3 8.5H3S6 15 6 8"/><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0"/></svg><span style="flex:1;font-weight:600">Notifications</span>${nn ? `<span style="min-width:22px;height:22px;padding:0 7px;box-sizing:border-box;border-radius:11px;background:#dc2626;color:#fff;font-size:12px;font-weight:700;line-height:22px;text-align:center">${nn > 9 ? '9+' : nn} new</span>` : ''}<span aria-hidden="true" style="color:var(--mute);font-size:20px">›</span></a>` : ''}
-  <div class="row">${S.photoOn ? `<label for="photo" style="cursor:pointer;position:relative" title="Change your photo">${av(S.uid, 72)}<span aria-hidden="true" style="position:absolute;right:-2px;bottom:-2px;width:26px;height:26px;border-radius:50%;background:var(--vio);color:#fff;display:grid;place-items:center;font-size:15px;border:2px solid #fff">+</span></label><input id="photo" type="file" accept="image/*" hidden>` : av(S.uid, 64)}<div><h1>${esc(S.profiles[S.uid].name)}</h1><p class="mute" style="margin:0">${S.profiles[S.uid].username ? '@' + esc(S.profiles[S.uid].username) + ' · ' : ''}${esc(S.email)}</p></div></div>
-  <div class="two"><div class="card"><h2 style="font-size:30px">${reached}</h2><p class="mute" style="margin:0">${reached === 1 ? 'person' : 'people'} you've remembered</p></div><div class="card"><h2 style="font-size:30px">${got.length}</h2><p class="mute" style="margin:0">${got.length === 1 ? 'gift' : 'gifts'} you've received</p></div></div>
-  ${S.photoOn ? `<div class="row" style="gap:8px"><label for="photo" class="btn line s" style="border-color:#d1d5db;color:var(--ink);cursor:pointer;display:inline-grid;place-items:center">${photo(S.uid) ? 'Change photo' : 'Add a photo'}</label>${photo(S.uid) ? `<button class="btn ghost s" data-act="nophoto">Remove photo</button>` : ''}</div>` : ''}
-  ${favsSection()}
-  ${meCards()}
-  <h2>Your details</h2>${profileForm(S.profiles[S.uid], false)}
-  ${S.pp?.live ? '' : `<div class="card stack" style="gap:10px"><h2>Payment setup</h2><p class="mute" style="margin:0">Tests the Venmo/PayPal settings and shows which one needs fixing. Keys are never shown.</p>
-    <button class="btn line s" style="align-self:flex-start" data-act="paycheck">Check payment setup</button>
-    ${S.checks ? `<div class="list">${S.checks.map(c => `<div class="row" style="align-items:flex-start;gap:10px;padding:10px 0"><span aria-hidden="true" style="font-size:18px">${c.ok ? '✅' : '❌'}</span><div style="flex:1"><b style="display:block;font-weight:600;font-size:14px">${esc(c.item)}</b><span class="mute" style="font-size:13px;word-break:break-word">${esc(c.detail)}</span></div></div>`).join('')}</div>` : ''}</div>`}
-  <button class="btn ghost" data-act="signout">Sign out</button>
-  <p class="mute">Early version. Gifts are promises with a note; nobody is charged yet. People in your circles can see your name, birthday, claims and gifts.</p></div>`;
+  const me = S.profiles[S.uid], sent = Object.values(S.gifts).filter(g => g.from === S.uid), got = Object.values(S.gifts).filter(g => g.to === S.uid);
+  const reached = new Set(sent.map(g => g.to)).size, nn = S.notesOn ? unread() : 0;
+  const turn = waitingChain(), asks = Object.values(S.friends).filter(f => f.status === 'pending' && f.incoming);
+  const pots = S.potsOff ? [] : openPots(), sch = scheduled(), owe = S.payOn ? toPay() : [], favs = favsOf(S.uid);
+  const oweTotal = owe.reduce((a, o) => a + o.amount * 100 + feeOf(o.amount), 0);
+  const pic = S.photoOn ? (photo(S.uid)
+      ? `<button data-act="photomenu" aria-label="Photo options" aria-expanded="${!!S.photoMenu}" style="all:unset;cursor:pointer;position:relative;border-radius:50%">${av(S.uid, 72)}<span aria-hidden="true" style="position:absolute;right:-2px;bottom:-2px;width:26px;height:26px;border-radius:50%;background:var(--vio);color:#fff;display:grid;place-items:center;font-size:13px;border:2px solid #fff">✎</span></button>`
+      : `<label for="photo" title="Add a photo" style="cursor:pointer;position:relative">${av(S.uid, 72)}<span aria-hidden="true" style="position:absolute;right:-2px;bottom:-2px;width:26px;height:26px;border-radius:50%;background:var(--vio);color:#fff;display:grid;place-items:center;font-size:15px;border:2px solid #fff">+</span></label>`) + '<input id="photo" type="file" accept="image/*" hidden>' : av(S.uid, 72);
+  let h = `<div class="stack">${header()}
+  <div class="row" style="gap:14px">${pic}<div style="min-width:0"><h1 style="font-size:26px">${esc(me.name)}</h1><p class="mute" style="margin:2px 0 0;font-size:13px;overflow:hidden;text-overflow:ellipsis">${me.username ? '@' + esc(me.username) + ' · ' : ''}${esc(S.email)}</p><p class="mute" style="margin:2px 0 0;font-size:13px">${reached} ${reached === 1 ? 'person' : 'people'} remembered · ${got.length} ${got.length === 1 ? 'gift' : 'gifts'} received</p></div></div>
+  ${S.photoMenu && photo(S.uid) ? `<div class="row" style="gap:8px"><label for="photo" class="btn line s" style="border-color:#d1d5db;color:var(--ink);cursor:pointer;display:inline-grid;place-items:center">Change photo</label><button class="btn ghost s" data-act="nophoto">Remove photo</button></div>` : ''}
+  <div class="stack" style="gap:10px">`;
+  if (S.notesOn) h += linkBar('#notes', 'menunotes', 'bell', 'Notifications', nn ? badge(`${nn > 9 ? '9+' : nn} new`, true) : '');
+  if (owe.length) h += bar('pay', 'pay', 'To pay', badge(`${owe.length} · ${usd(oweTotal)}`, true), owe.map(o => rowLine(esc(o.label), '', `<button class="btn s" data-act="pay" data-kind="${o.kind}" data-id="${esc(o.id)}">Pay ${totalOf(o.amount)}</button>`)).join(''));
+  if (asks.length) h += bar('asks', 'add', 'Friend requests', badge(asks.length, true), asks.map(f => rowLine(`<b style="font-weight:600">${esc(f.name)}</b>`, `${f.username ? '@' + esc(f.username) + ' · ' : ''}wants to be friends`, `<button class="btn s" data-act="befriend" data-id="${esc(f.uid)}">Accept</button><button class="btn ghost s" data-act="unfriend" data-id="${esc(f.uid)}">Decline</button>`)).join(''));
+  if (turn) h += bar('turn', 'pass', 'Your turn to pass it on', badge(1, true), `<p style="margin:0;font-size:14px">${esc(first(turn.at(-1).from))} sent you a gift. Send one to someone else.</p>${chainLine(turn, true)}<button class="btn" data-act="send" data-chain="${esc(turn[0].chain)}">Pass it on</button>`);
+  if (sch.length) h += bar('sched', 'cal', 'Scheduled gifts', badge(sch.length), sch.map(g => rowLine(`${esc(giftLabel(g))} for <b style="font-weight:600">${esc(first(g.to))}</b>`, `Arrives ${esc(dayLabel(g.due))}${g.paid ? ' · Paid ✓' : ''}`, g.paid ? '' : `<button class="btn ghost s" data-act="unsched" data-id="${esc(g.id)}">Cancel</button>`)).join(''));
+  if (pots.length) h += bar('pots', 'group', 'Group gifts', badge(pots.length), pots.map(vPot).join(''));
+  if (S.favsOn) h += bar('favs', 'heart', 'Your local favorites', favs.length ? badge(`${favs.length}/5`) : '', `<p class="mute" style="margin:0;font-size:14px">The local spots you love. Friends see them when your birthday comes up.</p>${favs.map((sp, i) => `<div class="row" style="gap:12px">${spotThumb(sp)}<span style="flex:1;min-width:0"><b style="display:block;font-weight:600;font-size:15px">${esc(sp.name)}</b><span class="mute" style="font-size:12px">${sp.type ? esc(sp.type) + ' · ' : ''}${esc(town(sp) || sp.address || '')}</span></span><button data-act="unfav" data-id="${i}" aria-label="Remove ${esc(sp.name)}" style="all:unset;cursor:pointer;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:var(--mute)">✕</button></div>`).join('')}${favs.length < 5 ? `<button class="btn ${favs.length ? 'line ' : ''}s" style="align-self:flex-start" data-act="favmode">${favs.length ? 'Add another' : 'Pick your favorites'}</button>` : ''}`);
+  h += bar('details', 'user', 'Your details', '', profileForm(me, false));
+  if (!S.pp?.live) h += bar('setup', 'gear', 'Payment setup', '', `<p class="mute" style="margin:0;font-size:14px">Tests the Venmo/PayPal settings and shows which one needs fixing. Keys are never shown.</p><button class="btn line s" style="align-self:flex-start" data-act="paycheck">Check payment setup</button>${S.checks ? `<div class="list">${S.checks.map(c => `<div class="row" style="align-items:flex-start;gap:10px;padding:10px 0"><span aria-hidden="true" style="font-size:18px">${c.ok ? '✅' : '❌'}</span><div style="flex:1"><b style="display:block;font-weight:600;font-size:14px">${esc(c.item)}</b><span class="mute" style="font-size:13px;word-break:break-word">${esc(c.detail)}</span></div></div>`).join('')}</div>` : ''}`);
+  return h + `</div><button class="btn ghost" data-act="signout">Sign out</button>
+  <p class="mute" style="font-size:12px">Early version. People in your circles can see your name, birthday, claims and gifts.</p></div>`;
 }
 // "Now" or "On their birthday": pay today, it arrives on the day.
 function whenPick(c) {
@@ -903,7 +918,7 @@ function removePhotoFile(url) {
 async function uploadPhoto(file) {
   if (!file) return;
   if (!/^image\//.test(file.type)) { flash('Choose a photo.'); return; }
-  flash('Uploading your photo…');
+  S.photoMenu = false; flash('Uploading your photo…');
   let blob;
   try { blob = await squarePhoto(file); } catch (_) { flash('That photo could not be opened. Try a JPG or PNG.'); return; }
   const path = `${S.uid}/${Date.now()}.jpg`, old = S.profiles[S.uid]?.avatar;
@@ -936,10 +951,12 @@ document.addEventListener('click', async e => {
   if (a === 'unsched') { const g = S.gifts[id]; if (g && confirm(`Cancel the gift scheduled for ${first(g.to)}?`) && await act(sb.from('gifts').delete().eq('id', id))) { delete S.gifts[id]; flash('Scheduled gift cancelled.'); render(); } }
   if (a === 'unclaim') { const n = nextB(S.profiles[id]?.birthday); await act(sb.from('claims').delete().eq('target', id).eq('year', n.year).eq('by_user', S.uid)); }
   if (a === 'party') { go('party'); return; }
+  if (a === 'mebar') { S.meOpen = {...(S.meOpen || {}), [id]: !S.meOpen?.[id]}; render(); return; }
+  if (a === 'photomenu') { S.photoMenu = !S.photoMenu; render(); return; }
   if (a === 'hidebday') { const l = (store('hb-hide-bday') || '').split(',').filter(Boolean); store('hb-hide-bday', [...l, id].slice(-60).join(',')); const who = S.profiles[id.split('_')[0]]; flash(`Hidden. ${who ? fn(who.name) + ' is' : 'They are'} still in Birthdays coming up.`); render(); return; }
   if (a === 'favmode') { startFavs(); return; }
   if (a === 'favlater') { store('hb-fav-later', '1'); render(); return; }
-  if (a === 'favdone') { S.favMode = false; S.places = null; S.q = ''; S.zip = ''; S.searchErr = ''; go('me'); setTimeout(() => document.getElementById('favs')?.scrollIntoView({block: 'center'}), 60); return; }
+  if (a === 'favdone') { S.favMode = false; S.places = null; S.q = ''; S.zip = ''; S.searchErr = ''; S.meOpen = {...(S.meOpen || {}), favs: true}; go('me'); setTimeout(() => document.getElementById('bar-favs')?.scrollIntoView({block: 'center'}), 60); return; }
   if (a === 'addfav') {
     const p = S.places?.[+id], favs = favsOf(S.uid); if (!p) return;
     if (favs.length >= 5) { flash('You can pick up to 5. Remove one first.'); return; }
@@ -997,7 +1014,7 @@ document.addEventListener('click', async e => {
   if (a === 'pay') { const o = toPay().find(x => x.kind === t.dataset.kind && x.id === id); if (o) openPay(o); }
   if (a === 'paylater' || (a === 'paybg' && e.target === t)) closePay();
   if (a === 'paycheck') { t.disabled = true; try { const j = await payApi({action: 'check'}); S.checks = j.checks || [{ok: false, item: 'Check', detail: j.error || 'No answer'}]; } catch (err) { S.checks = [{ok: false, item: 'Check', detail: err.message}]; } render(); }
-  if (a === 'nophoto') { const old = S.profiles[S.uid]?.avatar; if (await act(sb.from('profiles').update({avatar: null}).eq('id', S.uid), 'Photo removed.')) removePhotoFile(old); }
+  if (a === 'nophoto') { S.photoMenu = false; const old = S.profiles[S.uid]?.avatar; if (await act(sb.from('profiles').update({avatar: null}).eq('id', S.uid), 'Photo removed.')) removePhotoFile(old); }
   if (a === 'restart') { S.auth = 'start'; render(); }
   if (a === 'signout') { await sb.auth.signOut(); }
 });

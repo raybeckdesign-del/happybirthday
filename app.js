@@ -416,7 +416,7 @@ function header() {
   const btn = 'width:44px;height:44px;border-radius:50%;display:grid;place-items:center;text-decoration:none;position:relative;flex:none';
   const svg = d => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   return `<div style="display:grid;grid-template-columns:1fr 44px;align-items:center;gap:8px">
-    <a href="#home" aria-label="DAYLOCALE, go to Home" style="justify-self:start;display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit;min-width:0">${logo(68)}<span style="font:800 28px/1 'Bricolage Grotesque',sans-serif;letter-spacing:.02em;white-space:nowrap">DAYLOCALE</span></a>
+    <a href="#home" aria-label="DAYLOCALE, go to Home" style="justify-self:start;display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit;min-width:0"><img src="wordmark.png" alt="daylocale" width="226" height="49" style="display:block;height:49px;width:auto;max-width:100%"></a>
     <a href="#me" aria-label="Menu: your profile, settings and notifications${n ? ', ' + n + ' new' : ''}" style="${btn};background:${on ? 'var(--soft)' : 'transparent'}">${svg('<path d="M4 6h16M4 12h16M4 18h16"/>')}${n ? `<span aria-hidden="true" style="position:absolute;top:4px;right:4px;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;background:#dc2626;color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center;border:2px solid #fff">${n > 9 ? '9+' : n}</span>` : ''}</a></div>`;
 }
 function vHome() {

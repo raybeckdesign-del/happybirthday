@@ -111,3 +111,12 @@ Searches ask Google for each place's website, which Google bills at a higher tie
 Group gifts have no goal. Friends add what they like; the card shows the running total and who added what.
 When someone adds money, the person who started it and everyone who already added get a notification
 ("Ray added $20 to Jacqui's birthday gift"). Run `supabase/group-adds.sql` once in Supabase for those notifications.
+
+## Birthdays + local, together
+
+Run `supabase/celebrate.sql` once in the Supabase SQL editor (it is also in `schema.sql`).
+
+- **Local favorites**: everyone can pick up to 5 local spots they love (Profile, or the Home nudge). Friends see them on the birthday card and when they celebrate that person, with a one-tap "Treat them".
+- **Next birthday card** on Home: countdown, their favorites, any group gift for them, and "Celebrate" / "I'll treat them".
+- **Birthday celebration**: on your birthday the app opens a celebration screen once (confetti, who celebrated you, at which local shops). It stays on Home for 3 days, and lives at `#party`.
+- **Community pulse**: "This month in Asbury Park: N birthdays celebrated · $X spent at N local shops". `community_pulse()` returns totals only, matched on the person's zip code or city name in the shop's address.

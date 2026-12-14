@@ -17,7 +17,7 @@ const ico = (k, n = 24) => `<svg width="${n}" height="${n}" viewBox="0 0 24 24" 
 const QUICK = [['coffee', 'Coffee & tea', 5, '#f3e4dc', '☕'], ['food', 'Restaurants', 30, '#f5f5f4', '🍽️'], ['drinks', 'Bars & brews', 15, '#f5f5f4', '🍺'],
   ['sweets', 'Sweets', 8, '#f5f5f4', '🧁'], ['boutique', 'Boutiques', 25, '#f5f5f4', '👗'], ['beauty', 'Beauty & spa', 40, '#f5f5f4', '💅'],
   ['outdoors', 'Outdoors', 30, '#f5f5f4', '🏄'], ['books', 'Books & music', 15, '#f5f5f4', '📚'], ['fun', 'Experiences', 25, '#f3e4dc', '🎳']];
-const TABS = ['home', 'circle', 'shop', 'me', 'wallet', 'notes'];
+const TABS = ['home', 'circle', 'shop', 'me', 'wallet', 'notes', 'party'];
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (_) { return null; } };
 
 const S = {uid: null, email: '', profiles: {}, circles: {}, members: {}, claims: {}, gifts: {}, pots: {}, chips: {}, potsOff: true, friends: {}, friendsOff: true, findQ: '', found: null, pendingAdd: store('hb-add'), pendingFriend: store('hb-friend'), areaOn: false, photoOn: false, photoBase: '', pp: null, payOn: false, loaded: false, tab: 'home', open: null,
@@ -27,6 +27,7 @@ let sb = null, potCh = null;
 // Brand gift cards (Tremendous) are no longer sold: local businesses only. These keep cards sent earlier working.
 Object.assign(S, {notes: [], notesOn: false, push: '', schedOn: false});
 Object.assign(S, {tc: null, cardsOn: false, cards: {}, cardAsked: {}});
+Object.assign(S, {favsOn: false, favMode: false, pulse: null});
 const isCard = g => !!g?.spot?.product;
 const AREA = /^[A-Za-z0-9][A-Za-z0-9 ,.'-]{2,39}$/;
 // A real place: a 5-digit zip (or ZIP+4), or a town name with letters. A 3-digit phone area code is not enough.
@@ -128,6 +129,8 @@ async function load() {
   }
   S.areaOn = !(await sb.from('profiles').select('area').limit(1)).error;
   S.photoOn = !(await sb.from('profiles').select('avatar').limit(1)).error;
+  S.favsOn = !(await sb.from('profiles').select('favorites').limit(1)).error;
+  const pl = await sb.rpc('community_pulse').catch(() => null); S.pulse = !pl || pl.error ? null : pl.data;
   S.payOn = !!S.pp && !(await sb.from('gifts').select('paid_at').limit(1)).error;
   S.schedOn = !(await sb.from('gifts').select('deliver_at').limit(1)).error;
   const nt = await sb.from('notifications').select('*').order('created_at', {ascending: false}).limit(50);
@@ -149,6 +152,7 @@ async function load() {
     potCh.subscribe();
   }
   S.loaded = true;
+  const bd = myBday(); if (bd && bd.today && S.profiles[S.uid]?.name && !store('hb-party-' + bd.year)) { store('hb-party-' + bd.year, '1'); S.tab = 'party'; S.open = null; history.replaceState(null, '', '#party'); }
   if (!S.friendsOff && S.profiles[S.uid] && !S.myLink) { const lk = await sb.rpc('my_link'); S.myLink = lk.error ? null : lk.data; }
   if (S.pendingFriend && S.profiles[S.uid] && !S.friendsOff) await useLink(S.pendingFriend);
   if (S.pendingAdd && S.profiles[S.uid] && !S.friendsOff) await addByLink(S.pendingAdd);
@@ -322,6 +326,105 @@ function birthdayAt(uid) {
   const n = nextB(S.profiles[uid]?.birthday); if (!n) return null;
   const d = n.dt; return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T12:00:00Z`;
 }
+
+/* ---------- local favorites, birthdays, community ---------- */
+const favsOf = uid => S.favsOn && Array.isArray(S.profiles[uid]?.favorites) ? S.profiles[uid].favorites.filter(f => f && f.name).slice(0, 5) : [];
+const spotOf = p => ({name: p.name, address: p.address || '', ...(p.place_id ? {place_id: p.place_id} : {}), ...(p.type ? {type: p.type} : {}), ...(p.photo ? {photo: p.photo} : {})});
+const sameSpot = (a, b) => a.place_id && b.place_id ? a.place_id === b.place_id : a.name === b.name && a.address === b.address;
+const heart = (n = 16, c = 'currentColor') => `<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="${c}" aria-hidden="true" style="flex:none"><path d="M12 21s-7.5-4.6-9.6-9.4C.9 8.1 3 4.5 6.6 4.5c2.1 0 3.6 1.2 4.4 2.5h2c.8-1.3 2.3-2.5 4.4-2.5 3.6 0 5.7 3.6 4.2 7.1C19.5 16.4 12 21 12 21z"/></svg>`;
+const spotThumb = (sp, n = 44) => { const img = potPhoto(sp); return `<div style="width:${n}px;height:${n}px;flex:none;border-radius:12px;overflow:hidden;background:#f3e4dc;display:grid;place-items:center">${img ? `<img src="${esc(img)}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover" onerror="this.remove()">` : ico('any', Math.round(n / 2))}</div>`; };
+const town = sp => { const parts = String(sp?.address || '').split(',').map(x => x.trim()); return parts.length >= 3 ? parts[parts.length - 3] : ''; };
+async function saveFavs(list, msg) {
+  const r = await sb.from('profiles').update({favorites: list}).eq('id', S.uid);
+  if (r.error) { console.error(r.error); flash('Could not save. Try again.'); return false; }
+  S.profiles[S.uid] = {...S.profiles[S.uid], favorites: list}; flash(msg); render(); return true;
+}
+function startFavs() {
+  const area = String(S.profiles[S.uid]?.area || '').trim();
+  Object.assign(S, {favMode: true, wantGroup: false, shopFor: '', q: '', stype: 'any', zip: area, places: null, searchErr: ''});
+  S.searchSeq = (S.searchSeq || 0) + 1; S.searching = false;
+  go('shop'); scrollTo(0, 0); if (area) searchPlaces();
+}
+// Your most recent birthday (today counts) and whether it is today.
+function myBday() {
+  const md = S.profiles[S.uid]?.birthday, n = nextB(md); if (!n) return null;
+  if (n.days === 0) return {today: true, dt: n.dt, year: n.year, since: 0};
+  const [m, d] = md.split('-').map(Number), dt = new Date(n.year - 1, m - 1, d), t = new Date(); t.setHours(0, 0, 0, 0);
+  return {today: false, dt, year: n.year - 1, since: Math.round((t - dt) / 864e5)};
+}
+// Gifts that arrived for your latest birthday (from a month before it).
+function bdayGifts() {
+  const b = myBday(); if (!b) return [];
+  const from = b.dt.getTime() - 30 * 864e5;
+  return Object.values(S.gifts).filter(g => g.to === S.uid && g.at >= from && (!g.due || g.due <= Date.now())).sort(byTime);
+}
+function partyCard() {
+  const b = myBday(); if (!b || b.since > 3) return '';
+  const gs = bdayGifts(), who = new Set(gs.flatMap(givers)), shops = new Set(gs.filter(g => g.spot?.name).map(g => g.spot.place_id || g.spot.name));
+  return `<button class="hero" data-act="party" style="all:unset;cursor:pointer;box-sizing:border-box;background:var(--vio);color:#fff;border-radius:24px;padding:20px;display:flex;flex-direction:column;gap:6px">
+    <p class="tag" style="color:#fdf1ec;margin:0">${b.today ? 'Today is your day' : 'Your birthday'}</p>
+    <h2 style="font-size:24px;color:#fff">🎉 Happy birthday, ${esc(fn(S.profiles[S.uid].name))}!</h2>
+    <p class="sub" style="font-size:14px">${gs.length ? `${who.size} ${who.size === 1 ? 'person' : 'people'} celebrated you${shops.size ? ` at ${shops.size} local ${shops.size === 1 ? 'shop' : 'shops'}` : ''}.` : 'Your people are celebrating you.'} Tap to see your celebration ›</p></button>`;
+}
+function vParty() {
+  const me = S.profiles[S.uid], gs = bdayGifts(), b = myBday();
+  const who = new Set(gs.flatMap(givers)), shops = new Set(gs.filter(g => g.spot?.name).map(g => g.spot.place_id || g.spot.name));
+  const total = gs.reduce((a, g) => a + (g.kind === 'local' ? g.amount || 0 : 0), 0);
+  const colors = ['#a25c43', '#7c6f3b', '#d7b18d', '#8dd4d5', '#e3b04b', '#f3e4dc'];
+  const confetti = Array.from({length: 46}, (_, i) => `<i style="left:${(i * 37) % 100}%;background:${colors[i % colors.length]};animation-delay:${((i * 13) % 20) / 10}s;animation-duration:${3 + ((i * 7) % 20) / 10}s;transform:rotate(${i * 29}deg)"></i>`).join('');
+  const row = g => { const sp = g.spot, from = names(givers(g));
+    return `<button data-act="open" data-id="${esc(g.id)}" style="all:unset;cursor:pointer;box-sizing:border-box;width:100%;display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)">${sp?.name ? spotThumb(sp) : `<div style="width:44px;height:44px;flex:none;border-radius:12px;background:#f3e4dc;display:grid;place-items:center">${giftIcon(22, '#a25c43')}</div>`}
+      <span style="flex:1;min-width:0"><b style="display:block;font-weight:600;font-size:15px">${sp?.name && g.kind === 'local' ? `$${g.amount} at ${esc(sp.name)}` : esc(giftLabel(g))}</b><span class="mute" style="font-size:13px">from ${esc(from)}</span>${g.note ? `<span style="display:block;font-size:13px;margin-top:2px">“${esc(g.note)}”</span>` : ''}</span></button>`; };
+  return `<div class="stack"><div class="confetti" aria-hidden="true">${confetti}</div>
+  <button class="btn line s" style="align-self:flex-start;border-color:#d6d3ce;color:var(--ink)" data-act="home">Back</button>
+  <div style="text-align:center;padding:8px 0 4px"><div style="font-size:56px;line-height:1" aria-hidden="true">🎂</div>
+    <h1 style="margin-top:10px">Happy birthday, ${esc(fn(me.name))}!</h1>
+    <p style="margin:6px 0 0;font:700 17px 'Bricolage Grotesque',Inter,sans-serif;color:var(--vio)">Your community celebrated you.</p>
+    ${b && !b.today ? `<p class="mute" style="margin:4px 0 0;font-size:13px">${MON[b.dt.getMonth()]} ${b.dt.getDate()}</p>` : ''}</div>
+  ${gs.length ? `<div class="three" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center">
+      <div class="card" style="padding:12px 6px"><b style="display:block;font-size:24px">${who.size}</b><span class="mute" style="font-size:12px">${who.size === 1 ? 'friend' : 'friends'}</span></div>
+      <div class="card" style="padding:12px 6px"><b style="display:block;font-size:24px">${shops.size}</b><span class="mute" style="font-size:12px">local ${shops.size === 1 ? 'shop' : 'shops'}</span></div>
+      <div class="card" style="padding:12px 6px"><b style="display:block;font-size:24px;color:#7c6f3b">$${total}</b><span class="mute" style="font-size:12px">to spend</span></div></div>
+    <div>${gs.map(row).join('')}</div>`
+    : `<div class="card" style="text-align:center"><p style="margin:0">Your people's gifts show up here as they arrive.</p></div>`}
+  <a class="btn" href="#wallet" style="display:grid;place-items:center;text-decoration:none">See my Birthday Wallet</a>
+  ${gs.length ? `<button class="btn line" data-act="send">Pass it on: celebrate someone</button>` : ''}
+  <p class="mute" style="margin:0;text-align:center;font-size:13px">Every gift here is spent at a local business.</p></div>`;
+}
+function pulseLine() {
+  const p = S.pulse, area = String(S.profiles[S.uid]?.area || '').trim(); if (!p || !area) return '';
+  const place = /^\d{5}/.test(area) ? `around ${area.slice(0, 5)}` : `in ${area.split(',')[0].trim()}`;
+  const pin = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a25c43" stroke-width="2" aria-hidden="true" style="flex:none"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>`;
+  const body = p.birthdays > 0
+    ? `<b style="font-weight:700">This month ${esc(place)}:</b> ${p.birthdays} ${p.birthdays === 1 ? 'birthday' : 'birthdays'} celebrated · $${Number(p.dollars).toLocaleString()} spent at ${p.shops} local ${p.shops === 1 ? 'shop' : 'shops'}`
+    : `<b style="font-weight:700">This month ${esc(place)}:</b> be the first to celebrate a birthday at a local shop.`;
+  return `<div id="pulse" class="row" style="gap:8px;align-items:flex-start;padding:10px 14px;border:1px solid var(--line);border-radius:14px;font-size:13px;line-height:1.4">${pin}<span>${body}</span></div>`;
+}
+// The next birthday, front and center: their favorite local spots and who's already in.
+function bdayCard(p) {
+  const uid = p.uid, n = p.n, f = esc(first(uid)), favs = favsOf(uid), c = p.claim;
+  const head = n.days === 0 ? `It's ${f}'s birthday today!` : n.days === 1 ? `${f}'s birthday is tomorrow` : `${f}'s birthday is in ${n.days} days`;
+  const pot = S.potsOff ? null : Object.values(S.pots).find(x => x.to === uid && !x.gift);
+  const pc = pot ? chipsOf(pot.id).length : 0;
+  return `<div class="hero" id="bday"><p class="tag" style="color:#fdf1ec;margin:0">🎂 Next birthday</p>
+    <div class="row">${av(uid, 52)}<div style="min-width:0"><h2 style="font-size:21px;color:#fff">${head}</h2><p class="sub">${esc(when(n))} · ${p.circle === 'friends' ? 'Your friend' : esc(placeName(p.circle))}</p></div></div>
+    ${favs.length ? `<div><p style="margin:0 0 8px;font-size:13px;color:#fdf1ec;display:flex;gap:6px;align-items:center">${heart(14, '#fdf1ec')} ${f}'s local favorites</p><div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:2px">${favs.map((s, i) => `<button data-act="treatfav" data-id="${esc(uid)}|${i}" style="all:unset;cursor:pointer;flex:none;display:flex;align-items:center;gap:8px;background:#fff;color:#1c1b19;border-radius:14px;padding:6px 12px 6px 6px;font-size:14px;font-weight:600;max-width:220px">${spotThumb(s, 32)}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s.name)}</span></button>`).join('')}</div></div>`
+      : `<p class="sub" style="margin:0">${f} hasn't picked local favorites yet. Treat them at a spot you know they love.</p>`}
+    ${pot ? `<button data-act="seepot" data-id="${esc(pot.id)}" style="all:unset;cursor:pointer;background:rgb(255 255 255/.16);border-radius:14px;padding:10px 12px;font-size:14px">🎁 ${pc ? `${pc} ${pc === 1 ? 'friend is' : 'friends are'} in on` : 'There is'} a group gift at <b>${esc(pot.spot?.name || 'a local spot')}</b> · $${potTotal(pot.id)} ›</button>` : ''}
+    ${c ? `<p style="margin:0;font-size:14px;color:#fff">✓ ${c.by === S.uid ? "You're treating them" : `${esc(first(c.by))} is treating them`}</p>` : ''}
+    <div class="${c ? '' : 'two'}"><button class="btn w" data-act="shopfor" data-id="${esc(uid)}" style="${c ? 'width:100%' : ''}">Celebrate ${f}</button>${c ? '' : `<button class="btn o" data-act="claim" data-id="${esc(uid)}">I'll treat them</button>`}</div></div>`;
+}
+function favsSection() {
+  if (!S.favsOn) return '';
+  const favs = favsOf(S.uid);
+  return `<div class="card stack" id="favs" style="gap:10px;background:#fff;border:1px solid var(--line)"><div><h2 style="display:flex;gap:8px;align-items:center">${heart(18, '#a25c43')} Your local favorites</h2><p class="mute" style="margin:4px 0 0;font-size:14px">The local spots you love. Friends see them when your birthday comes up, so they know where to treat you.</p></div>
+    ${favs.length ? `<div>${favs.map((s, i) => `<div class="row" style="gap:12px;padding:8px 0;border-bottom:1px solid var(--line)">${spotThumb(s)}<span style="flex:1;min-width:0"><b style="display:block;font-weight:600;font-size:15px">${esc(s.name)}</b><span class="mute" style="font-size:12px">${s.type ? esc(s.type) + ' · ' : ''}${esc(town(s) || s.address || '')}</span></span><button data-act="unfav" data-id="${i}" aria-label="Remove ${esc(s.name)}" style="all:unset;cursor:pointer;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:var(--mute);font-size:16px">✕</button></div>`).join('')}</div>` : ''}
+    ${favs.length < 5 ? `<button class="btn ${favs.length ? 'line' : ''} s" style="align-self:flex-start" data-act="favmode">${favs.length ? 'Add another' : 'Pick your favorites'}</button>` : `<p class="mute" style="margin:0;font-size:13px">That's 5, the most you can pick. Remove one to add another.</p>`}</div>`;
+}
+function favNudge() {
+  if (!S.favsOn || favsOf(S.uid).length || store('hb-fav-later')) return '';
+  return `<div class="card row" style="gap:12px;background:#fff;border:1px solid var(--line)">${heart(26, '#a25c43')}<span style="flex:1;font-size:14px"><b style="display:block;font-weight:600">Pick your local favorites</b>So your people know where to treat you on your birthday.</span><span class="stack" style="gap:6px"><button class="btn s" data-act="favmode">Pick</button><button class="btn ghost s" data-act="favlater">Not now</button></span></div>`;
+}
 function header() {
   // The logo and name are the way Home (there is no Home tab).
   return `<div class="row" style="justify-content:space-between"><a href="#home" class="row" aria-label="Happy Birthday, go to Home" style="gap:10px;text-decoration:none;color:inherit">${logo()}<span style="display:flex;flex-direction:column;gap:3px;min-width:0"><span style="font:800 24px/1.1 'Bricolage Grotesque',sans-serif;letter-spacing:-.02em;white-space:nowrap">Happy Birthday</span><span style="font-size:12px;line-height:1.3;color:var(--mute);font-weight:500;white-space:nowrap">Your people. Your places.<br>Your community.</span></span></a><div class="row" style="gap:10px">${S.notesOn ? `<a href="#notes" aria-label="Notifications${unread() ? ', ' + unread() + ' new' : ''}" style="position:relative;width:44px;height:44px;border-radius:50%;background:var(--soft);display:grid;place-items:center;text-decoration:none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#a25c43" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8.5 3 8.5H3S6 15 6 8"/><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0"/></svg>${unread() ? `<span aria-hidden="true" style="position:absolute;top:-2px;right:-2px;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;background:#c4462b;color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center">${unread() > 9 ? '9+' : unread()}</span>` : ''}</a>` : ''}<a href="#me" aria-label="Your profile" style="text-decoration:none">${av(S.uid, 44)}</a></div></div>`;
@@ -329,8 +432,8 @@ function header() {
 function vHome() {
   const ps = people(), circles = myCircles();
   const fresh = Object.values(S.gifts).filter(g => g.to === S.uid && !g.thanked).sort(byTime);
-  const nudge = ps.find(p => !p.claim && p.n.days <= 14);
   let h = `<div class="stack">${header()}<p style="margin:2px 0 0;text-align:center;font:700 min(14px,3.5vw)/1.35 'Bricolage Grotesque',Inter,sans-serif;color:var(--ink);white-space:nowrap" id="locals">No corporate chains. No online giants. Locals Only.</p>`;
+  h += partyCard() + pulseLine();
   if (!S.friendsOff) h += `<div class="stack" style="gap:10px">${findForm(true)}${foundList()}</div>`;
   if (fresh.length) h += `<button class="card row" data-act="open" data-id="${esc(fresh[0].id)}" style="border:0;background:var(--sun);color:#1c1b19;text-align:left;cursor:pointer;font:inherit">${giftIcon(28, '#1c1b19')}
     <span style="flex:1"><b style="display:block;font-weight:600">${esc(names(givers(fresh[0])))} thought of you</b><span style="font-size:13px">${fresh.length > 1 ? `${fresh.length} gifts are waiting.` : 'A gift is waiting.'} Tap to open.</span></span></button>`;
@@ -339,9 +442,8 @@ function vHome() {
   const asks = Object.values(S.friends).filter(f => f.status === 'pending' && f.incoming);
   if (asks.length && onHome('asks')) h += asksCard(asks, true);
   if (!circles.length && !friendIds().length) return h + `<div class="hero"><p class="tag" style="color:#fdf1ec">Start here</p><h2 style="font-size:22px">Your circle is empty</h2><p class="sub">Find friends by name, start a circle for your family or team, or join one with a code someone sent you.</p><a class="btn w" href="#circle" style="display:grid;place-items:center;text-decoration:none">Find friends or start a circle</a></div></div>`;
-  if (nudge) h += `<div class="hero"><p class="tag" style="color:#fdf1ec">Nobody has this covered yet</p>
-    <div class="row">${av(nudge.uid, 52)}<div><h2 style="font-size:22px">${esc(first(nudge.uid))}'s birthday</h2><p class="sub">${esc(when(nudge.n))} · ${nudge.circle === 'friends' ? 'Your friend' : esc(placeName(nudge.circle))}</p></div></div>
-    <div class="two"><button class="btn w" data-act="claim" data-id="${esc(nudge.uid)}">I've got this one</button><button class="btn o" data-act="shopfor" data-id="${esc(nudge.uid)}">Send something</button></div></div>`;
+  if (ps[0] && ps[0].n.days <= 30) h += bdayCard(ps[0]);
+  h += favNudge();
   const pots = S.potsOff ? [] : openPots();
   if (pots.length && onHome('pots')) h += potsCard(pots, true);
   if (S.areaOn && !S.profiles[S.uid]?.area) h += `<a href="#me" class="card row" style="text-decoration:none;color:inherit;background:#f5f5f4"><span style="flex:1"><b style="display:block;font-weight:600">Add your city or zip code</b><span style="font-size:13px">So friends can find gift spots near you.</span></span><span aria-hidden="true" style="font-size:20px">›</span></a>`;
@@ -350,13 +452,13 @@ function vHome() {
   if (sch.length && onHome('sched')) h += schedCard(sch, true);
   if (S.push === 'off' && !store('hb-push-later')) h += `<div class="card row" style="gap:12px;background:#f3e4dc"><span style="flex:1;font-size:14px"><b style="display:block;font-weight:600">Never miss a birthday</b>Get a notification when someone in your circle gets a gift.</span><span class="stack" style="gap:6px"><button class="btn s" data-act="pushon">Turn on</button><button class="btn ghost s" data-act="pushlater">Not now</button></span></div>`;
   if (owe.length && onHome('topay')) h += toPayCard(owe, true);
-  h += `<div><h2 style="margin-bottom:4px">Coming up</h2>${ps.length ? `<div class="list">${ps.slice(0, 8).map(rowP).join('')}</div>` : `<p class="mute">No one yet. <a href="#circle">Find friends</a></p>`}</div>`;
+  h += `<div><h2 style="margin-bottom:4px">Birthdays coming up</h2>${ps.length ? `<div class="list">${ps.slice(0, 8).map(rowP).join('')}</div>` : `<p class="mute">No one yet. <a href="#circle">Find friends</a></p>`}</div>`;
   return h + `</div>`;
 }
 function rowP(p) {
   const c = p.claim;
-  const right = c ? (c.by === S.uid ? (scheduled().some(g => g.to === p.uid) ? `<span class="chip">Scheduled 🎁</span>` : `<button class="chip" style="cursor:pointer" data-act="unclaim" data-id="${esc(p.uid)}" title="Tap to undo">You have it</button>`) : `<span class="chip">${esc(first(c.by))} has it</span>`)
-    : `<button class="btn line s" data-act="claim" data-id="${esc(p.uid)}">I've got this</button>`;
+  const right = c ? (c.by === S.uid ? (scheduled().some(g => g.to === p.uid) ? `<span class="chip">Scheduled 🎁</span>` : `<button class="chip" style="cursor:pointer" data-act="unclaim" data-id="${esc(p.uid)}" title="Tap to undo">You're on it</button>`) : `<span class="chip">${esc(first(c.by))} has it</span>`)
+    : `<button class="btn line s" data-act="claim" data-id="${esc(p.uid)}">I'll treat them</button>`;
   return `<div class="row"><button data-act="shopfor" data-id="${esc(p.uid)}" aria-label="Send ${esc(nm(p.uid))} a gift" style="all:unset;cursor:pointer;flex:1;display:flex;align-items:center;gap:12px;min-width:0">${av(p.uid)}<span style="min-width:0"><b style="display:block;font-weight:600;font-size:15px">${esc(nm(p.uid))}</b><span class="mute" style="font-size:12px">${esc(when(p.n))}${p.n.days < 7 && p.n.days > 1 ? ' · in ' + p.n.days + ' days' : ''}</span></span></button>${right}</div>`;
 }
 function vGift(g) {
@@ -596,13 +698,16 @@ function vShop() {
   let res = '';
   if (S.searching) res = `<p class="mute" style="margin:0">Searching…</p>`;
   else if (S.searchErr) res = `<p class="mute" style="margin:0;color:#9b2c1c">${esc(S.searchErr)}</p>`;
-  else if (S.places) res = S.places.length ? `<div class="list">${S.places.map((p, i) => `<div class="row"><div style="flex:1"><b style="display:block;font-weight:600;font-size:15px">${esc(p.name)}</b><span class="mute" style="font-size:12px">${p.type ? esc(p.type) + ' · ' : ''}${p.rating ? esc(p.rating.toFixed(1)) + '★ · ' : ''}${esc(p.address)}</span></div><button class="btn s" data-act="local" data-id="${i}">Send money</button></div>`).join('')}</div>${S.next ? `<button class="btn line" data-act="moreplaces"${S.loadingMore ? ' disabled' : ''}>${S.loadingMore ? 'Loading…' : 'Load more places'}</button>` : S.places.length >= 8 ? `<p class="mute" style="margin:0;font-size:13px;text-align:center">That's every place Google has for this search. Try another kind of place above, or a nearby town.</p>` : ''}<p class="mute" style="margin:0;font-size:12px">Local businesses only${S.hidden ? ` · ${S.hidden} ${S.hidden === 1 ? 'chain' : 'chains'} hidden` : ''} · Results from Google</p>` : `<p class="mute" style="margin:0">${S.hidden ? 'Only chains came up here, and Happy Birthday shows local businesses only. Try another kind of place, or a nearby town.' : 'No places found. Check the spelling, or change the city.'}</p>`;
+  else if (S.places) res = S.places.length ? `<div class="list">${S.places.map((p, i) => `<div class="row"><div style="flex:1"><b style="display:block;font-weight:600;font-size:15px">${esc(p.name)}</b><span class="mute" style="font-size:12px">${p.type ? esc(p.type) + ' · ' : ''}${p.rating ? esc(p.rating.toFixed(1)) + '★ · ' : ''}${esc(p.address)}</span></div>${S.favMode ? (favsOf(S.uid).some(f => sameSpot(f, p)) ? `<button class="chip" style="cursor:pointer;display:flex;gap:4px;align-items:center" data-act="unfavp" data-id="${i}" title="Tap to remove">${heart(12)} Added</button>` : `<button class="btn line s" style="display:flex;gap:6px;align-items:center" data-act="addfav" data-id="${i}">${heart(14, '#a25c43')} Add</button>`) : `<button class="btn s" data-act="local" data-id="${i}">Treat them</button>`}</div>`).join('')}</div>${S.next ? `<button class="btn line" data-act="moreplaces"${S.loadingMore ? ' disabled' : ''}>${S.loadingMore ? 'Loading…' : 'Load more places'}</button>` : S.places.length >= 8 ? `<p class="mute" style="margin:0;font-size:13px;text-align:center">That's every place Google has for this search. Try another kind of place above, or a nearby town.</p>` : ''}<p class="mute" style="margin:0;font-size:12px">Local businesses only${S.hidden ? ` · ${S.hidden} ${S.hidden === 1 ? 'chain' : 'chains'} hidden` : ''} · Results from Google</p>` : `<p class="mute" style="margin:0">${S.hidden ? 'Only chains came up here, and Happy Birthday shows local businesses only. Try another kind of place, or a nearby town.' : 'No places found. Check the spelling, or change the city.'}</p>`;
   const pin = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6b6862" stroke-width="2" aria-hidden="true" style="position:absolute;left:16px;top:50%;transform:translateY(-50%)"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>`;
-  return `<div class="stack">${header()}<h1>${S.wantGroup ? 'Start a group gift' : 'Send a gift'}</h1>
+  if (S.favMode) return vFavPick(res, pin);
+  const wf = who ? favsOf(who) : [];
+  return `<div class="stack">${header()}<h1>${S.wantGroup ? 'Start a group gift' : who ? `Celebrate ${esc(first(who))}` : 'Celebrate someone'}</h1>
   ${S.wantGroup ? `<div class="card row" style="gap:10px;background:#efeee3;color:#5e5429;position:relative;padding-right:44px"><span style="font-size:14px"><b style="display:block;font-weight:600;color:var(--ink)">Group gift</b>Pick who it's for and a local place. Friends add money, and it becomes one gift.</span><button data-act="nogroup" aria-label="Just me instead" title="Just me instead" style="all:unset;cursor:pointer;position:absolute;top:10px;right:10px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:#5e5429;font-size:18px">✕</button></div>` : ''}
   ${ps.length ? `<div class="stack" style="gap:8px"><label style="margin:0">Who's it for?</label><div class="pills" style="flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px">${ps.map(p => `<button class="pill" style="flex:none" aria-pressed="${p.uid === who}" data-act="for" data-id="${esc(p.uid)}">${esc(first(p.uid))}</button>`).join('')}</div></div>`
     : `<p class="mute" style="margin:0">Add friends first: <a href="#circle" style="color:var(--vio);font-weight:600">find friends</a>.</p>`}
   ${who ? `<p style="margin:-4px 0 0;font-size:13px;${S.profiles[who]?.area ? 'color:var(--vio);font-weight:600' : 'color:#9b2c1c'}">${S.profiles[who]?.area ? `📍 ${esc(first(who))}'s city: ${esc(S.profiles[who].area)}` : `${esc(first(who))} hasn't added a city to their profile yet`}${S.profiles[who]?.area && S.zip && S.zip !== S.profiles[who].area ? ' · you changed it below' : ''}</p>` : ''}
+  ${wf.length ? `<div class="card stack" style="gap:6px;background:#fff;border:1px solid var(--line)"><h2 style="display:flex;gap:8px;align-items:center;font-size:17px">${heart(16, '#a25c43')} ${esc(first(who))}'s local favorites</h2>${wf.map((s, i) => `<div class="row" style="gap:12px;padding:6px 0">${spotThumb(s)}<span style="flex:1;min-width:0"><b style="display:block;font-weight:600;font-size:15px">${esc(s.name)}</b><span class="mute" style="font-size:12px">${s.type ? esc(s.type) + ' · ' : ''}${esc(town(s) || s.address || '')}</span></span><button class="btn s" data-act="treatfav" data-id="${esc(who)}|${i}">Treat them</button></div>`).join('')}</div>` : ''}
   <form class="stack" data-form="search" style="gap:8px">
     <div class="row" style="gap:8px"><input name="q" type="search" class="search" placeholder="Search a local place" aria-label="Search a local place" maxlength="60" autocomplete="off" value="${esc(S.q)}" style="flex:1"><button class="btn">Search</button></div>
     <div style="position:relative">${pin}<input name="zip" class="search" style="background-image:none;width:100%;box-sizing:border-box" placeholder="${who && S.areaOn && !S.profiles[who].area ? `${esc(first(who))} hasn't added a city. Type one` : 'City or zip code'}" aria-label="City or zip code" autocomplete="postal-code" maxlength="40" value="${esc(S.zip)}"></div>
@@ -611,6 +716,21 @@ function vShop() {
   <div class="gifts">${QUICK.map(([k, l, amt, bg, icon]) => `<button class="gift" aria-pressed="${!S.q && S.stype === k}" data-act="stype" data-id="${k}">${ico(k)}<span style="line-height:1.2;text-align:center;margin-top:4px">${l}</span></button>`).join('')}</div>
   ${res ? `<div class="stack" id="places" style="gap:10px;scroll-margin-top:16px">${S.places?.length ? `<h2>${S.q ? 'Places' : QUICK.find(x => x[0] === S.stype)?.[1] || 'All local shops'}${S.zip ? ' near ' + esc(S.zip) : ''}</h2>` : ''}${res}</div>` : ''}
   </div>`;
+}
+
+// Picking your own local favorites reuses the place search, near you.
+function vFavPick(res, pin) {
+  const favs = favsOf(S.uid);
+  return `<div class="stack">${header()}<h1>Your local favorites</h1>
+  <p class="mute" style="margin:-6px 0 0;font-size:15px">Pick up to 5 local spots you love. Friends see them near your birthday. ${favs.length}/5 picked.</p>
+  ${favs.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap">${favs.map((s, i) => `<button data-act="unfav" data-id="${i}" class="pill" style="display:flex;gap:6px;align-items:center;background:#f3e4dc" aria-label="Remove ${esc(s.name)}">${heart(12, '#a25c43')}${esc(s.name)}<span aria-hidden="true" style="color:var(--mute)">✕</span></button>`).join('')}</div>` : ''}
+  <button class="btn" data-act="favdone">${favs.length ? 'Done' : 'Maybe later'}</button>
+  <form class="stack" data-form="search" style="gap:8px">
+    <div class="row" style="gap:8px"><input name="q" type="search" class="search" placeholder="Search a local place" aria-label="Search a local place" maxlength="60" autocomplete="off" value="${esc(S.q)}" style="flex:1"><button class="btn">Search</button></div>
+    <div style="position:relative">${pin}<input name="zip" class="search" style="background-image:none;width:100%;box-sizing:border-box" placeholder="City or zip code" aria-label="City or zip code" autocomplete="postal-code" maxlength="40" value="${esc(S.zip)}"></div>
+  </form>
+  <div class="gifts">${QUICK.map(([k, l]) => `<button class="gift" aria-pressed="${!S.q && S.stype === k}" data-act="stype" data-id="${k}">${ico(k)}<span style="line-height:1.2;text-align:center;margin-top:4px">${l}</span></button>`).join('')}</div>
+  ${res ? `<div class="stack" id="places" style="gap:10px;scroll-margin-top:16px">${res}</div>` : ''}</div>`;
 }
 // Everything Home shows in cards also lives here, so hiding it from Home loses nothing.
 function meCards() {
@@ -625,6 +745,7 @@ function vMe() {
   <div class="row">${S.photoOn ? `<label for="photo" style="cursor:pointer;position:relative" title="Change your photo">${av(S.uid, 72)}<span aria-hidden="true" style="position:absolute;right:-2px;bottom:-2px;width:26px;height:26px;border-radius:50%;background:var(--vio);color:#fff;display:grid;place-items:center;font-size:15px;border:2px solid #fff">+</span></label><input id="photo" type="file" accept="image/*" hidden>` : av(S.uid, 64)}<div><h1>${esc(S.profiles[S.uid].name)}</h1><p class="mute" style="margin:0">${S.profiles[S.uid].username ? '@' + esc(S.profiles[S.uid].username) + ' · ' : ''}${esc(S.email)}</p></div></div>
   <div class="two"><div class="card"><h2 style="font-size:30px">${reached}</h2><p class="mute" style="margin:0">${reached === 1 ? 'person' : 'people'} you've remembered</p></div><div class="card"><h2 style="font-size:30px">${got.length}</h2><p class="mute" style="margin:0">${got.length === 1 ? 'gift' : 'gifts'} you've received</p></div></div>
   ${S.photoOn ? `<div class="row" style="gap:8px"><label for="photo" class="btn line s" style="border-color:#d6d3ce;color:var(--ink);cursor:pointer;display:inline-grid;place-items:center">${photo(S.uid) ? 'Change photo' : 'Add a photo'}</label>${photo(S.uid) ? `<button class="btn ghost s" data-act="nophoto">Remove photo</button>` : ''}</div>` : ''}
+  ${favsSection()}
   ${meCards()}
   <h2>Your details</h2>${profileForm(S.profiles[S.uid], false)}
   ${S.pp?.live ? '' : `<div class="card stack" style="gap:10px"><h2>Payment setup</h2><p class="mute" style="margin:0">Tests the Venmo/PayPal settings and shows which one needs fixing. Keys are never shown.</p>
@@ -694,7 +815,7 @@ function render() {
   if (S.areaOn && !areaOk(String(me.area || '').trim())) { v.innerHTML = vNeedArea(); keepTyped(v, typed); return; }
   $('nav').hidden = false;
   const g = S.open && S.gifts[S.open];
-  v.innerHTML = g ? vGift(g) : S.tab === 'circle' ? vCircle() : S.tab === 'shop' ? vShop() : S.tab === 'me' ? vMe() : S.tab === 'wallet' ? vWallet() : S.tab === 'notes' ? vNotes() : vHome();
+  v.innerHTML = g ? vGift(g) : S.tab === 'circle' ? vCircle() : S.tab === 'shop' ? vShop() : S.tab === 'me' ? vMe() : S.tab === 'wallet' ? vWallet() : S.tab === 'notes' ? vNotes() : S.tab === 'party' ? vParty() : vHome();
   keepTyped(v, typed);
   $('#sheet').innerHTML = vSheet();
 }
@@ -813,10 +934,25 @@ document.addEventListener('click', async e => {
   if (a === 'when') { keep(); S.compose.later = id === '1'; render(); }
   if (a === 'unsched') { const g = S.gifts[id]; if (g && confirm(`Cancel the gift scheduled for ${first(g.to)}?`) && await act(sb.from('gifts').delete().eq('id', id))) { delete S.gifts[id]; flash('Scheduled gift cancelled.'); render(); } }
   if (a === 'unclaim') { const n = nextB(S.profiles[id]?.birthday); await act(sb.from('claims').delete().eq('target', id).eq('year', n.year).eq('by_user', S.uid)); }
+  if (a === 'party') { go('party'); return; }
+  if (a === 'favmode') { startFavs(); return; }
+  if (a === 'favlater') { store('hb-fav-later', '1'); render(); return; }
+  if (a === 'favdone') { S.favMode = false; S.places = null; S.q = ''; S.zip = ''; S.searchErr = ''; go('me'); setTimeout(() => document.getElementById('favs')?.scrollIntoView({block: 'center'}), 60); return; }
+  if (a === 'addfav') {
+    const p = S.places?.[+id], favs = favsOf(S.uid); if (!p) return;
+    if (favs.length >= 5) { flash('You can pick up to 5. Remove one first.'); return; }
+    if (favs.some(f => sameSpot(f, p))) return;
+    await saveFavs([...favs, spotOf(p)], `${p.name} added to your favorites.`); return;
+  }
+  if (a === 'unfavp') { const p = S.places?.[+id]; if (p) await saveFavs(favsOf(S.uid).filter(f => !sameSpot(f, p)), 'Removed.'); return; }
+  if (a === 'unfav') { const favs = favsOf(S.uid), x = favs[+id]; if (x) await saveFavs(favs.filter((_, i) => i !== +id), `${x.name} removed.`); return; }
+  if (a === 'treatfav') { const [uid, i] = id.split('|'), sp = favsOf(uid)[+i]; if (sp) { S.compose = {to: uid, chain: '', kind: 'local', spot: {...sp}, amount: 20}; render(); } return; }
+  if (a === 'seepot') { document.querySelector(`[data-act=chip][data-id="${id}"], [data-act=sendpot][data-id="${id}"]`)?.closest('.card')?.scrollIntoView({block: 'center', behavior: 'smooth'}); return; }
   if (a === 'circleact') { S.circleAct = S.circleAct === id ? '' : id; render(); setTimeout(() => document.querySelector(id === 'join' ? '#jc' : '#cn')?.focus(), 50); return; }
-  if (a === 'groupgift') { S.wantGroup = true; go('shop'); return; }
+  if (a === 'groupgift') { S.favMode = false; S.wantGroup = true; go('shop'); return; }
   if (a === 'nogroup') { S.wantGroup = false; render(); return; }
   if (a === 'send') {
+    S.favMode = false;
     if (t.dataset.kind) { S.compose = {to: id || S.shopFor || '', chain: t.dataset.chain || '', kind: t.dataset.kind}; render(); }
     else { go('shop'); if (id && id !== S.shopFor) pickFor(id); scrollTo(0, 0); }
   }
@@ -833,7 +969,7 @@ document.addEventListener('click', async e => {
     if (!S.zip) { S.places = null; S.searchErr = id === 'any' ? 'Add a city or zip code to browse local shops near them.' : `Add a city or zip code to see ${(QUICK.find(x => x[0] === id)?.[1] || 'places').toLowerCase()} spots near them.`; render(); document.querySelector('form[data-form=search] [name=zip]')?.focus(); return; }
     await searchPlaces(); document.getElementById('places')?.scrollIntoView({behavior: 'smooth', block: 'start'});
   }
-  if (a === 'shopfor') { go('shop'); pickFor(id); }
+  if (a === 'shopfor') { S.favMode = false; go('shop'); pickFor(id); }
   if (a === 'toplaces') { keep(); const to = S.compose.to; S.compose = null; go('shop'); pickFor(to || S.shopFor || ''); scrollTo(0, 0); }
   if (a === 'for') pickFor(id);
   if (a === 'circle') { S.circle = id; render(); }
@@ -945,7 +1081,7 @@ function route() {
   if (h.startsWith('friend-')) { S.pendingFriend = h.slice(7).toLowerCase(); store('hb-friend', S.pendingFriend); if (S.loaded && S.profiles[S.uid] && !S.friendsOff) useLink(S.pendingFriend); }
   else if (h.startsWith('add-')) { S.pendingAdd = h.slice(4).toLowerCase(); store('hb-add', S.pendingAdd); S.tab = 'circle'; if (S.loaded && S.profiles[S.uid] && !S.friendsOff) addByLink(S.pendingAdd); }
   else if (h.startsWith('join-')) { S.pendingJoin = h.slice(5).toUpperCase(); store('hb-join', S.pendingJoin); if (S.loaded && S.profiles[S.uid]) joinCode(S.pendingJoin); }
-  else if (TABS.includes(h)) { S.tab = h; S.open = null; }
+  else if (TABS.includes(h)) { if (h !== 'shop') S.favMode = false; S.tab = h; S.open = null; }
   render(); scrollTo(0, 0);
 }
 addEventListener('hashchange', route);

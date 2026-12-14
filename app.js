@@ -414,9 +414,9 @@ function vCircle() {
     }
   }
   h += `<h2>Circles</h2><p class="mute" style="margin:0;font-size:14px">A circle is a family, friend group or team that looks after each other's birthdays.</p>
-  ${mine.length ? '<details><summary>Start or join another circle</summary>' : '<div>'}<div class="stack" style="gap:14px">
-  <form class="card stack" data-form="join" style="gap:10px"><h2>Join a circle</h2><div><label for="jc">Invite code</label><input id="jc" name="code" required maxlength="8" autocomplete="off" style="text-transform:uppercase"></div><button class="btn">Join</button></form>
-  <form class="card stack" data-form="circle" style="gap:10px"><h2>Start a circle</h2><div><label for="cn">Circle name</label><input id="cn" name="name" required maxlength="32" placeholder="Family, Friends, Work…"></div><button class="btn">Start circle</button></form></div>${mine.length ? '</details>' : '</div>'}</div>`;
+  <div class="gifts"><button class="gift" style="background:#e4deff${S.circleAct === 'join' ? ';box-shadow:inset 0 0 0 2.5px var(--vio)' : ''}" aria-pressed="${S.circleAct === 'join'}" data-act="circleact" data-id="join"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1b1530" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block;margin-bottom:6px"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>Join a circle<small>With a code</small></button><button class="gift" style="background:#fff1d1${S.circleAct === 'start' ? ';box-shadow:inset 0 0 0 2.5px var(--vio)' : ''}" aria-pressed="${S.circleAct === 'start'}" data-act="circleact" data-id="start"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1b1530" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block;margin-bottom:6px"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Start a circle<small>For your group</small></button>${S.potsOff ? '' : `<button class="gift" style="background:#e6f7ee" data-act="groupgift"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1b1530" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block;margin-bottom:6px"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8c-2-4-6-4-6-1.5S9 8 12 8zm0 0c2-4 6-4 6-1.5S15 8 12 8z"/></svg>Group gift<small>Friends chip in</small></button>`}</div>
+  ${S.circleAct === 'join' ? `<form class="card stack" data-form="join" style="gap:10px"><h2>Join a circle</h2><div><label for="jc">Invite code</label><input id="jc" name="code" required maxlength="8" autocomplete="off" style="text-transform:uppercase"></div><button class="btn">Join</button></form>` : ''}
+  ${S.circleAct === 'start' ? `<form class="card stack" data-form="circle" style="gap:10px"><h2>Start a circle</h2><div><label for="cn">Circle name</label><input id="cn" name="name" required maxlength="32" placeholder="Family, Friends, Work…"></div><button class="btn">Start circle</button></form>` : ''}</div>`;
   return h;
 }
 // Group gift card: the shop's photo, the goal, the top contributors.
@@ -593,7 +593,8 @@ function vShop() {
   else if (S.searchErr) res = `<p class="mute" style="margin:0;color:#9b1c1c">${esc(S.searchErr)}</p>`;
   else if (S.places) res = S.places.length ? `<div class="list">${S.places.map((p, i) => `<div class="row"><div style="flex:1"><b style="display:block;font-weight:600;font-size:15px">${esc(p.name)}</b><span class="mute" style="font-size:12px">${p.type ? esc(p.type) + ' · ' : ''}${p.rating ? esc(p.rating.toFixed(1)) + '★ · ' : ''}${esc(p.address)}</span></div><button class="btn s" data-act="local" data-id="${i}">Send money</button></div>`).join('')}</div>${S.next ? `<button class="btn line" data-act="moreplaces"${S.loadingMore ? ' disabled' : ''}>${S.loadingMore ? 'Loading…' : 'Load more places'}</button>` : S.places.length >= 8 ? `<p class="mute" style="margin:0;font-size:13px;text-align:center">That's every place Google has for this search. Try another kind of place above, or a nearby town.</p>` : ''}<p class="mute" style="margin:0;font-size:12px">Local businesses only${S.hidden ? ` · ${S.hidden} ${S.hidden === 1 ? 'chain' : 'chains'} hidden` : ''} · Results from Google</p>` : `<p class="mute" style="margin:0">${S.hidden ? 'Only chains came up here, and Happy Birthday shows local businesses only. Try another kind of place, or a nearby town.' : 'No places found. Check the spelling, or change the city.'}</p>`;
   const pin = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5e5873" stroke-width="2" aria-hidden="true" style="position:absolute;left:16px;top:50%;transform:translateY(-50%)"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>`;
-  return `<div class="stack">${header()}<h1>Send a gift</h1>
+  return `<div class="stack">${header()}<h1>${S.wantGroup ? 'Start a group gift' : 'Send a gift'}</h1>
+  ${S.wantGroup ? `<div class="card row" style="gap:10px;background:#e6f7ee;color:#0e5a34;position:relative;padding-right:44px"><span style="font-size:14px"><b style="display:block;font-weight:600;color:var(--ink)">Group gift</b>Pick who it's for and a local place. Friends in your circle chip in toward one goal.</span><button data-act="nogroup" aria-label="Just me instead" title="Just me instead" style="all:unset;cursor:pointer;position:absolute;top:10px;right:10px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:#0e5a34;font-size:18px">✕</button></div>` : ''}
   ${ps.length ? `<div class="stack" style="gap:8px"><label style="margin:0">Who's it for?</label><div class="pills" style="flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px">${ps.map(p => `<button class="pill" style="flex:none" aria-pressed="${p.uid === who}" data-act="for" data-id="${esc(p.uid)}">${esc(first(p.uid))}</button>`).join('')}</div></div>`
     : `<p class="mute" style="margin:0">Add friends first: <a href="#circle">find friends</a>.</p>`}
   ${who ? `<p style="margin:-4px 0 0;font-size:13px;${S.profiles[who]?.area ? 'color:var(--vio);font-weight:600' : 'color:#9b1c1c'}">${S.profiles[who]?.area ? `📍 ${esc(first(who))}'s city: ${esc(S.profiles[who].area)}` : `${esc(first(who))} hasn't added a city to their profile yet`}${S.profiles[who]?.area && S.zip && S.zip !== S.profiles[who].area ? ' · you changed it below' : ''}</p>` : ''}
@@ -807,11 +808,14 @@ document.addEventListener('click', async e => {
   if (a === 'when') { keep(); S.compose.later = id === '1'; render(); }
   if (a === 'unsched') { const g = S.gifts[id]; if (g && confirm(`Cancel the gift scheduled for ${first(g.to)}?`) && await act(sb.from('gifts').delete().eq('id', id))) { delete S.gifts[id]; flash('Scheduled gift cancelled.'); render(); } }
   if (a === 'unclaim') { const n = nextB(S.profiles[id]?.birthday); await act(sb.from('claims').delete().eq('target', id).eq('year', n.year).eq('by_user', S.uid)); }
+  if (a === 'circleact') { S.circleAct = S.circleAct === id ? '' : id; render(); setTimeout(() => document.querySelector(id === 'join' ? '#jc' : '#cn')?.focus(), 50); return; }
+  if (a === 'groupgift') { S.wantGroup = true; go('shop'); return; }
+  if (a === 'nogroup') { S.wantGroup = false; render(); return; }
   if (a === 'send') {
     if (t.dataset.kind) { S.compose = {to: id || S.shopFor || '', chain: t.dataset.chain || '', kind: t.dataset.kind}; render(); }
     else { go('shop'); if (id && id !== S.shopFor) pickFor(id); scrollTo(0, 0); }
   }
-  if (a === 'local') { const p = S.places?.[+id]; if (p) { S.compose = {to: S.shopFor || '', chain: '', kind: 'local', spot: {name: p.name, address: p.address, place_id: p.place_id, ...(p.type ? {type: p.type} : {}), ...(p.photo ? {photo: p.photo} : {})}, amount: (!S.q && QUICK.find(x => x[0] === S.stype)?.[2]) || 10}; render(); } }
+  if (a === 'local') { const p = S.places?.[+id]; if (p) { S.compose = {to: S.shopFor || '', chain: '', kind: 'local', spot: {name: p.name, address: p.address, place_id: p.place_id, ...(p.type ? {type: p.type} : {}), ...(p.photo ? {photo: p.photo} : {})}, amount: (!S.q && QUICK.find(x => x[0] === S.stype)?.[2]) || 10, ...(S.wantGroup && !S.potsOff ? {group: true, goal: 60} : {})}; render(); } }
   if (a === 'amt') { keep(); S.compose.amount = +id; render(); }
   if (a === 'goal') { keep(); S.compose.goal = +id; render(); }
   if (a === 'group') { keep(); S.compose.group = id === '1'; if (S.compose.group && !S.compose.goal) S.compose.goal = 60; render(); }
@@ -891,10 +895,10 @@ document.addEventListener('submit', async e => {
     if (kind === 'circle') {
       const name = f.elements.name.value.trim();
       const r = await act(sb.rpc('create_circle', {circle_name: name}));
-      if (r) { S.circle = r.data; flash(`${name} is ready. Tap Invite to bring people in.`); }
+      if (r) { S.circle = r.data; S.circleAct = ''; flash(`${name} is ready. Tap Invite to bring people in.`); }
     }
     if (kind === 'find') { S.findQ = f.q.value.trim(); await findPeople(); }
-    if (kind === 'join') await joinCode(f.code.value.trim().toUpperCase());
+    if (kind === 'join') { const before = myCircles().length; await joinCode(f.code.value.trim().toUpperCase()); if (myCircles().length > before) S.circleAct = ''; }
     if (kind === 'search') { S.zip = f.zip.value.trim(); S.q = f.q.value.trim(); await searchPlaces(); }
     if (kind === 'chip') {
       const c = S.compose, amount = Math.round(+f.amount.value), p = S.pots[c.pot];

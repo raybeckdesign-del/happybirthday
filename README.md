@@ -101,9 +101,9 @@ Each payment's fee is saved in `payments.fee_cents`; `supabase/fees.sql` has a q
 
 ## Local businesses only
 
-Place search drops chains and big companies (`api/_chains.js`), using three signals: a list of national chains,
-the business website (chain locations link to store-locator pages), and the same name or website showing up
-3+ times in one search. To let a business through, add its name to `ALLOW` in that file; to block one, add it to `CHAINS`.
+Place search drops corporations and national chains (`api/_chains.js`): a list of national brands, plus the
+corporate store-locator systems big brands use (locations.brand.com, stores.brand.com, Yext links). A local business
+with a few shops in the area (a surf shop in Belmar and Asbury Park) is kept. To let a business through, add its name to `ALLOW` in that file; to block one, add it to `CHAINS`.
 Searches ask Google for each place's website, which Google bills at a higher tier than before.
 
 ## Group gifts: add money, no goal

@@ -10,7 +10,8 @@ const TINTS = ['#ffe3de','#e4deff','#d7f2dd','#c9e8ff','#fff1d1','#ffd9d3'];
 const GIFTS = [['coffee','Coffee','$5','#ffe3de'],['beer','Beer','$8','#fff1d1'],['cupcake','Cupcake','$6','#e4deff'],['flowers','Flowers','$25','#d7f2dd'],['book','A book','$15','#c9e8ff'],['custom','Something else','','#f4f1fb']];
 const AMOUNTS = [5, 10, 20, 25, 50];
 // Quick picks on the Send screen: [place type, label, usual amount, color]. Tapping one finds those places nearby.
-// Kinds of local business, as tiles on Send a gift. Keys match TYPES in api/places.js. [key, label, preset amount, color, icon]
+// Kinds of local business, as tiles on Send a gift. Keys match TYPES in api/places.js.
+// [key, label, amount the gift starts at (not shown on the tile), color, icon]
 const QUICK = [['coffee', 'Coffee & tea', 5, '#ffe3de', '☕'], ['food', 'Restaurants', 30, '#fff1d1', '🍽️'], ['drinks', 'Bars & brews', 15, '#e4deff', '🍺'],
   ['sweets', 'Sweets', 8, '#fce7f3', '🧁'], ['boutique', 'Boutiques', 25, '#d7f2dd', '👗'], ['beauty', 'Beauty & spa', 40, '#f3e8ff', '💅'],
   ['outdoors', 'Outdoors', 30, '#c9e8ff', '🏄'], ['books', 'Books & music', 15, '#fef3c7', '📚'], ['fun', 'Experiences', 25, '#dff5ef', '🎳']];
@@ -604,7 +605,7 @@ function vShop() {
     <div class="row" style="gap:8px"><input name="q" type="search" class="search" placeholder="Search a local place" aria-label="Search a local place" maxlength="60" autocomplete="off" value="${esc(S.q)}" style="flex:1"><button class="btn">Search</button></div>
     <div style="position:relative">${pin}<input name="zip" class="search" style="background-image:none;width:100%;box-sizing:border-box" placeholder="${who && S.areaOn && !S.profiles[who].area ? `${esc(first(who))} hasn't added a city. Type one` : 'City or zip code'}" aria-label="City or zip code" autocomplete="postal-code" maxlength="40" value="${esc(S.zip)}"></div>
   </form>
-  <div class="gifts">${QUICK.map(([k, l, amt, bg, icon]) => `<button class="gift" style="background:${bg}${!S.q && S.stype === k ? ';box-shadow:inset 0 0 0 2.5px var(--vio)' : ''}" aria-pressed="${!S.q && S.stype === k}" data-act="stype" data-id="${k}"><span aria-hidden="true" style="font-size:22px;line-height:1">${icon}</span><span style="line-height:1.2;text-align:center">${l}</span><small>from $${amt}</small></button>`).join('')}</div>
+  <div class="gifts">${QUICK.map(([k, l, amt, bg, icon]) => `<button class="gift" style="background:${bg}${!S.q && S.stype === k ? ';box-shadow:inset 0 0 0 2.5px var(--vio)' : ''}" aria-pressed="${!S.q && S.stype === k}" data-act="stype" data-id="${k}"><span aria-hidden="true" style="font-size:22px;line-height:1">${icon}</span><span style="line-height:1.2;text-align:center">${l}</span></button>`).join('')}</div>
   ${res ? `<div class="stack" id="places" style="gap:10px;scroll-margin-top:16px">${S.places?.length ? `<h2>${!S.q && QUICK.find(x => x[0] === S.stype)?.[1] || 'Places'}${S.zip ? ' near ' + esc(S.zip) : ''}</h2>` : ''}${res}</div>` : ''}
   </div>`;
 }

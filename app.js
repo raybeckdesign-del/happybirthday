@@ -130,7 +130,7 @@ async function load() {
   S.areaOn = !(await sb.from('profiles').select('area').limit(1)).error;
   S.photoOn = !(await sb.from('profiles').select('avatar').limit(1)).error;
   S.favsOn = !(await sb.from('profiles').select('favorites').limit(1)).error;
-  const pl = await sb.rpc('community_pulse').catch(() => null); S.pulse = !pl || pl.error ? null : pl.data;
+  let pl = null; try { pl = await sb.rpc('community_pulse'); } catch (_) {} S.pulse = !pl || pl.error ? null : pl.data;
   S.payOn = !!S.pp && !(await sb.from('gifts').select('paid_at').limit(1)).error;
   S.schedOn = !(await sb.from('gifts').select('deliver_at').limit(1)).error;
   const nt = await sb.from('notifications').select('*').order('created_at', {ascending: false}).limit(50);

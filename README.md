@@ -1,4 +1,4 @@
-# Happy Birthday
+# DAYLOCALE
 
 A circle where everyone is remembered. People form circles with family, friends or coworkers, see whose birthday is coming up, claim it ("I've got this one"), send a small gift with a note, and pass a gift they receive on to the next person, building friend chains.
 

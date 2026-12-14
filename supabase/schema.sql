@@ -1,4 +1,4 @@
--- Happy Birthday database setup.
+-- DAYLOCALE database setup.
 -- Run this once in Supabase: SQL Editor -> New query -> paste all of this -> Run.
 -- Safe to run again: it only creates what is missing and replaces the rules.
 

@@ -1,6 +1,6 @@
 {
-  "name": "Happy Birthday",
-  "short_name": "Birthdays",
+  "name": "DAYLOCALE",
+  "short_name": "DAYLOCALE",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",

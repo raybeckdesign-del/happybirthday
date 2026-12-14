@@ -124,10 +124,10 @@ export default async function handler(req, res) {
       const r = await paypal('/v2/checkout/orders', {
         intent: 'CAPTURE',
         // Gifts are digital: no shipping address, and show our name instead of the PayPal app's.
-        application_context: { brand_name: 'Happy Birthday', shipping_preference: 'NO_SHIPPING', user_action: 'PAY_NOW' },
+        application_context: { brand_name: 'DAYLOCALE', shipping_preference: 'NO_SHIPPING', user_action: 'PAY_NOW' },
         // Newer form of the same settings, which the Venmo and PayPal screens read.
         ...(source === 'venmo' || source === 'paypal'
-          ? { payment_source: { [source]: { experience_context: { brand_name: 'Happy Birthday', shipping_preference: 'NO_SHIPPING', user_action: 'PAY_NOW' } } } } : {}),
+          ? { payment_source: { [source]: { experience_context: { brand_name: 'DAYLOCALE', shipping_preference: 'NO_SHIPPING', user_action: 'PAY_NOW' } } } } : {}),
         purchase_units: [{
           amount: { currency_code: 'USD', value: total },
           description: label.slice(0, 127),

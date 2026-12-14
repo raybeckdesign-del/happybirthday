@@ -1,4 +1,4 @@
-// Happy Birthday: a circle where everyone is remembered.
+// DAYLOCALE: a circle where everyone is remembered.
 // Plain browser JavaScript. Data lives in Supabase; business search runs through /api/places.
 {
 const $ = s => document.querySelector(s);
@@ -209,7 +209,7 @@ async function joinCode(code) {
 
 /* ---------- views ---------- */
 function vSignIn() {
-  return `<div class="stack"><div class="row" style="gap:10px">${logo()}<div><p class="mute" style="margin:0">Welcome to</p><h1>Happy Birthday</h1></div></div>
+  return `<div class="stack"><div class="row" style="gap:10px">${logo()}<div><p class="mute" style="margin:0">Welcome to</p><h1>DAYLOCALE</h1></div></div>
   <div class="hero"><p class="tag" style="color:#eef4ff">A circle where everyone is remembered</p><h2 style="font-size:22px">Look after each other's birthdays, and pass kindness on.</h2><p class="sub">Someone thinks of you, you pass it on, and the chain keeps growing.</p></div>
   ${S.auth === 'sent' ? `<div class="card stack" style="gap:8px"><h2>Check your email</h2><p class="mute" style="margin:0;font-size:15px">We sent a sign-in link to <b>${esc(S.email)}</b>. Open it on this device to continue.</p><button class="btn ghost s" style="align-self:flex-start" data-act="restart">Use a different email</button></div>`
   : `<form class="stack" data-form="signin"><div><label for="em">Your email</label><input id="em" name="email" type="email" required autocomplete="email" inputmode="email" value="${esc(S.email)}"></div>
@@ -228,7 +228,7 @@ function profileForm(p, intro) {
       <select name="m" aria-label="Birthday month" required><option value="">Month</option>${MON.map((x, i) => { const v = String(i + 1).padStart(2, '0'); return `<option value="${v}"${m === v ? ' selected' : ''}>${x}</option>`; }).join('')}</select>
       <select name="d" aria-label="Birthday day" required><option value="">Day</option>${Array.from({length: 31}, (_, i) => { const v = String(i + 1).padStart(2, '0'); return `<option value="${v}"${d === v ? ' selected' : ''}>${i + 1}</option>`; }).join('')}</select>
     </div><p class="mute" style="margin:6px 0 0">Only people in your circles see it. No year needed.</p></div>
-    <button class="btn">${intro ? 'Join Happy Birthday' : 'Save'}</button></form>`;
+    <button class="btn">${intro ? 'Join DAYLOCALE' : 'Save'}</button></form>`;
 }
 function vNeedArea() {
   return `<div class="stack"><div class="row" style="gap:10px">${logo()}<div><p class="mute" style="margin:0">One more thing</p><h1>Where do you live?</h1></div></div>
@@ -237,7 +237,7 @@ function vNeedArea() {
   <button class="btn">Continue</button></form></div>`;
 }
 function vOnboard() {
-  return `<div class="stack"><div class="row" style="gap:10px">${logo()}<div><p class="mute" style="margin:0">Almost there</p><h1>Happy Birthday</h1></div></div>
+  return `<div class="stack"><div class="row" style="gap:10px">${logo()}<div><p class="mute" style="margin:0">Almost there</p><h1>DAYLOCALE</h1></div></div>
   <p class="mute" style="margin:0;font-size:15px">Tell your circle who you are and when to celebrate you.</p>${profileForm({}, true)}</div>`;
 }
 /* ---------- notifications ---------- */
@@ -294,7 +294,7 @@ async function turnOnPush() {
 function pushCard() {
   if (S.push === 'on' || !S.notesOn) return '';
   const body = S.push === 'unsupported'
-    ? (isIOS() ? 'On iPhone: tap the Share button, then <b>Add to Home Screen</b>. Open Happy Birthday from your Home Screen, then come back here to turn notifications on.' : 'This browser can\'t show notifications. Try Chrome or Safari, or add the app to your Home Screen.')
+    ? (isIOS() ? 'On iPhone: tap the Share button, then <b>Add to Home Screen</b>. Open DAYLOCALE from your Home Screen, then come back here to turn notifications on.' : 'This browser can\'t show notifications. Try Chrome or Safari, or add the app to your Home Screen.')
     : S.push === 'blocked' ? 'Notifications are blocked for this app. Turn them on in your phone or browser settings, then come back.'
     : 'Get a notification when someone in your circle gets a gift, so you never miss a birthday.';
   return `<div class="card stack" style="gap:10px;background:#e8f0fe"><b style="font-weight:600">Turn on notifications</b><p style="margin:0;font-size:14px">${body}</p>${S.push === 'off' ? `<button class="btn" data-act="pushon">Turn on notifications</button>` : ''}</div>`;
@@ -663,7 +663,7 @@ async function openPay(o) {
     <div class="row" style="justify-content:space-between"><h2 style="font-size:22px">Pay ${totalOf(o.amount)}</h2><button type="button" class="btn ghost s" data-act="paylater">Pay later</button></div>
     <div class="card" style="background:#e8f5ec;color:#166534"><p style="margin:0;font-size:15px;font-weight:600">${esc(o.label)}</p>${feeOf(o.amount) ? `<div style="margin-top:8px;font-size:14px;display:grid;grid-template-columns:1fr auto;gap:2px 12px"><span>Gift</span><span>${usd(o.amount * 100)}</span><span>Service fee</span><span>${usd(feeOf(o.amount))}</span><b style="font-weight:600">Total</b><b style="font-weight:600">${totalOf(o.amount)}</b></div>` : ''}</div>
     <div id="pp-venmo"></div><div id="pp-paypal"></div><div id="pp-card"></div>
-    <p class="mute" id="pp-note" style="margin:0">${S.pp.live ? 'You pay Happy Birthday through Venmo or PayPal.' : 'Practice mode: use a PayPal sandbox test account. No real money moves.'}</p></div></div>`;
+    <p class="mute" id="pp-note" style="margin:0">${S.pp.live ? 'You pay DAYLOCALE through Venmo or PayPal.' : 'Practice mode: use a PayPal sandbox test account. No real money moves.'}</p></div></div>`;
   let lastErr = '';
   try { await loadPayPal(); } catch (_) { $('#pp-note').textContent = 'Could not load Venmo and PayPal. Check your connection and try again.'; return; }
   const P = window.paypal;
@@ -689,7 +689,7 @@ function vShop() {
   let res = '';
   if (S.searching) res = `<p class="mute" style="margin:0">Searching…</p>`;
   else if (S.searchErr) res = `<p class="mute" style="margin:0;color:#b91c1c">${esc(S.searchErr)}</p>`;
-  else if (S.places) res = S.places.length ? `<div class="list">${S.places.map((p, i) => `<div class="row"><div style="flex:1"><b style="display:block;font-weight:600;font-size:15px">${esc(p.name)}</b><span class="mute" style="font-size:12px">${p.type ? esc(p.type) + ' · ' : ''}${p.rating ? esc(p.rating.toFixed(1)) + '★ · ' : ''}${esc(p.address)}</span></div>${S.favMode ? (favsOf(S.uid).some(f => sameSpot(f, p)) ? `<button class="chip" style="cursor:pointer;display:flex;gap:4px;align-items:center" data-act="unfavp" data-id="${i}" title="Tap to remove">${heart(12)} Added</button>` : `<button class="btn line s" style="display:flex;gap:6px;align-items:center" data-act="addfav" data-id="${i}">${heart(14, '#2563eb')} Add</button>`) : `<button class="btn s" data-act="local" data-id="${i}">Treat them</button>`}</div>`).join('')}</div>${S.next ? `<button class="btn line" data-act="moreplaces"${S.loadingMore ? ' disabled' : ''}>${S.loadingMore ? 'Loading…' : 'Load more places'}</button>` : S.places.length >= 8 ? `<p class="mute" style="margin:0;font-size:13px;text-align:center">That's every place Google has for this search. Try another kind of place above, or a nearby town.</p>` : ''}<p class="mute" style="margin:0;font-size:12px">Local businesses only${S.hidden ? ` · ${S.hidden} ${S.hidden === 1 ? 'chain' : 'chains'} hidden` : ''} · Results from Google</p>` : `<p class="mute" style="margin:0">${S.hidden ? 'Only chains came up here, and Happy Birthday shows local businesses only. Try another kind of place, or a nearby town.' : 'No places found. Check the spelling, or change the city.'}</p>`;
+  else if (S.places) res = S.places.length ? `<div class="list">${S.places.map((p, i) => `<div class="row"><div style="flex:1"><b style="display:block;font-weight:600;font-size:15px">${esc(p.name)}</b><span class="mute" style="font-size:12px">${p.type ? esc(p.type) + ' · ' : ''}${p.rating ? esc(p.rating.toFixed(1)) + '★ · ' : ''}${esc(p.address)}</span></div>${S.favMode ? (favsOf(S.uid).some(f => sameSpot(f, p)) ? `<button class="chip" style="cursor:pointer;display:flex;gap:4px;align-items:center" data-act="unfavp" data-id="${i}" title="Tap to remove">${heart(12)} Added</button>` : `<button class="btn line s" style="display:flex;gap:6px;align-items:center" data-act="addfav" data-id="${i}">${heart(14, '#2563eb')} Add</button>`) : `<button class="btn s" data-act="local" data-id="${i}">Treat them</button>`}</div>`).join('')}</div>${S.next ? `<button class="btn line" data-act="moreplaces"${S.loadingMore ? ' disabled' : ''}>${S.loadingMore ? 'Loading…' : 'Load more places'}</button>` : S.places.length >= 8 ? `<p class="mute" style="margin:0;font-size:13px;text-align:center">That's every place Google has for this search. Try another kind of place above, or a nearby town.</p>` : ''}<p class="mute" style="margin:0;font-size:12px">Local businesses only${S.hidden ? ` · ${S.hidden} ${S.hidden === 1 ? 'chain' : 'chains'} hidden` : ''} · Results from Google</p>` : `<p class="mute" style="margin:0">${S.hidden ? 'Only chains came up here, and DAYLOCALE shows local businesses only. Try another kind of place, or a nearby town.' : 'No places found. Check the spelling, or change the city.'}</p>`;
   const pin = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5f6672" stroke-width="2" aria-hidden="true" style="position:absolute;left:16px;top:50%;transform:translateY(-50%)"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>`;
   if (S.favMode) return vFavPick(res, pin);
   const wf = who ? favsOf(who) : [];
@@ -821,7 +821,7 @@ function render() {
   document.querySelector('.navsend')?.classList.toggle('on', navTab === 'shop');
   const v = $('#view');
   $('nav').hidden = true;
-  if (S.failed) { v.innerHTML = `<div class="stack"><div class="row" style="gap:10px">${logo()}<h1 style="font-size:24px;white-space:nowrap">Happy Birthday</h1></div><div class="card"><h2>Something went wrong</h2><p class="mute">${esc(S.failed)}</p></div></div>`; return; }
+  if (S.failed) { v.innerHTML = `<div class="stack"><div class="row" style="gap:10px">${logo()}<h1 style="font-size:24px;white-space:nowrap">DAYLOCALE</h1></div><div class="card"><h2>Something went wrong</h2><p class="mute">${esc(S.failed)}</p></div></div>`; return; }
   if (!sb) return;
   if (!S.uid) { v.innerHTML = vSignIn(); return; }
   if (!S.loaded) return;
@@ -876,7 +876,7 @@ async function searchPlaces(more) {
     else {
       S.places = j.places || []; S.hidden = j.hidden || 0; S.next = j.next || null;
       // Only local businesses: a chain's name gets a friendly note instead of results.
-      if (j.chain) { S.places = null; S.searchErr = `Happy Birthday only lists local, independent businesses, so ${S.q} isn't here. Try a local spot near them instead.`; }
+      if (j.chain) { S.places = null; S.searchErr = `DAYLOCALE only lists local, independent businesses, so ${S.q} isn't here. Try a local spot near them instead.`; }
     }
   } catch (_) { if (mine !== S.searchSeq) return; if (more) { S.loadingMore = false; flash('Could not load more. Check your connection.'); render(); return; } S.searchErr = 'Search failed. Check your connection.'; S.places = null; }
   S.searching = false; render();
@@ -999,12 +999,12 @@ document.addEventListener('click', async e => {
   if (a === 'open') { S.open = id; render(); scrollTo(0, 0); }
   if (a === 'close') { S.open = null; render(); }
   if (a === 'thank') { const g = S.gifts[id]; await act(sb.rpc('thank_gift', {gift: id}), `Thanks sent to ${first(g.from)}.`); }
-  if (a === 'copy') { const txt = `Join my circle on Happy Birthday: ${inviteLink(id)}`; try { await navigator.clipboard.writeText(txt); flash('Invite copied. Paste it in a text.'); } catch (_) { flash('Send this link: ' + inviteLink(id)); } }
+  if (a === 'copy') { const txt = `Join my circle on DAYLOCALE: ${inviteLink(id)}`; try { await navigator.clipboard.writeText(txt); flash('Invite copied. Paste it in a text.'); } catch (_) { flash('Send this link: ' + inviteLink(id)); } }
   if (a === 'befriend') { const f = S.friends[id]; await befriend(id, t.dataset.name || f?.name); }
   if (a === 'unfriend') { const f = S.friends[id]; const nmx = f?.name || nm(id); if (f?.status !== 'accepted' || confirm(`Remove ${nmx} as a friend?`)) await act(sb.from('friendships').delete().eq('a', S.uid < id ? S.uid : id).eq('b', S.uid < id ? id : S.uid), f?.status === 'accepted' ? 'Friend removed.' : 'Request removed.'); }
   if (a === 'moreplaces') { searchPlaces(true); return; }
   if (a === 'clearfind') { S.findQ = ''; S.found = null; render(); return; }
-  if (a === 'copyadd') { const u = S.profiles[S.uid]?.username, l = S.myLink ? `${location.origin}/#friend-${S.myLink}` : `${location.origin}/#add-${u}`; try { await navigator.clipboard.writeText(`Add me on Happy Birthday: ${l}`); flash('Link copied. Paste it in a text.'); } catch (_) { flash('Send this link: ' + l); } }
+  if (a === 'copyadd') { const u = S.profiles[S.uid]?.username, l = S.myLink ? `${location.origin}/#friend-${S.myLink}` : `${location.origin}/#add-${u}`; try { await navigator.clipboard.writeText(`Add me on DAYLOCALE: ${l}`); flash('Link copied. Paste it in a text.'); } catch (_) { flash('Send this link: ' + l); } }
   if (a === 'delcircle') { const c = S.circles[id];
     if (c && confirm(`Delete the ${c.name} circle? Everyone in it is removed from it. Gifts already sent are kept.`)) {
       const r = await sb.from('circles').delete().eq('id', id).select('id');

@@ -1,10 +1,10 @@
-// Shows Happy Birthday notifications on the phone, even when the app is closed.
+// Shows DAYLOCALE notifications on the phone, even when the app is closed.
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('push', e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (_) { d = {title: e.data?.text()}; }
-  e.waitUntil(self.registration.showNotification(d.title || 'Happy Birthday', {
+  e.waitUntil(self.registration.showNotification(d.title || 'DAYLOCALE', {
     body: d.body || '', icon: '/logo.png', badge: '/logo.png', data: {url: d.url || '/'},
   }));
 });

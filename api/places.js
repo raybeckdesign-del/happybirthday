@@ -55,7 +55,7 @@ export default async function handler(req, res) {
         headers: {
           'Content-Type': 'application/json',
           'X-Goog-Api-Key': process.env.GOOGLE_PLACES_API_KEY,
-          'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.rating,places.userRatingCount,places.primaryTypeDisplayName,places.businessStatus,places.websiteUri,nextPageToken',
+          'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.rating,places.userRatingCount,places.primaryTypeDisplayName,places.businessStatus,places.websiteUri,places.photos,nextPageToken',
         },
         body: JSON.stringify({ textQuery, pageSize: 20, languageCode: 'en', ...(pageToken ? { pageToken } : {}) }),
       });
@@ -78,6 +78,7 @@ export default async function handler(req, res) {
       reviews: p.userRatingCount || 0,
       type: p.primaryTypeDisplayName?.text || '',
       website: p.websiteUri || '',
+      photo: p.photos?.[0]?.name || '',
     }));
     const { kept, hidden } = localOnly(all);
     res.status(200).json({ places: kept.map(({ website, ...p }) => p), hidden });

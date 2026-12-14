@@ -426,16 +426,32 @@ function vCircle() {
   <form class="card stack" data-form="circle" style="gap:10px"><h2>Start a circle</h2><div><label for="cn">Circle name</label><input id="cn" name="name" required maxlength="32" placeholder="Family, Friends, Work…"></div><button class="btn">Start circle</button></form></div>${mine.length ? '</details>' : '</div>'}</div>`;
   return h;
 }
+// Group gift card: the shop's photo, the goal, the top contributors.
+const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
+const potPhoto = s => /^places\/[A-Za-z0-9_-]+\/photos\/[A-Za-z0-9_-]+$/.test(s?.photo || '') ? `/api/photo?n=${encodeURIComponent(s.photo)}` : '';
+const personIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5e5873" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="10" r="3.2"/><path d="M6.2 18.4c1.3-2.2 3.4-3.4 5.8-3.4s4.5 1.2 5.8 3.4"/></svg>';
 function vPot(p) {
   const total = potTotal(p.id), cs = chipsOf(p.id), me = S.chips[p.id + '_' + S.uid], pct = Math.min(100, Math.round(total / p.goal * 100)), full = total >= p.goal;
-  return `<div class="card" style="background:#e6f7ee;color:#0e5a34;border-radius:22px;display:flex;flex-direction:column;gap:10px">
-    <div class="row">${av(p.to, 40)}<div style="flex:1"><b style="display:block;font-weight:600;font-size:15px;color:var(--ink)">For ${esc(first(p.to))}</b><span style="font-size:13px">Money to spend at ${esc(p.spot?.name || 'a local spot')}</span></div></div>
-    <div style="height:10px;border-radius:5px;background:#fff;overflow:hidden" role="progressbar" aria-valuemin="0" aria-valuemax="${p.goal}" aria-valuenow="${total}" aria-label="Collected"><div style="height:100%;width:${pct}%;background:#1f9d55;border-radius:5px"></div></div>
-    <p style="margin:0;font-size:14px"><b>$${total} of $${p.goal}</b>${S.payOn && cs.some(c => c.paid) ? ` ($${cs.filter(c => c.paid).reduce((a, c) => a + c.amount, 0)} paid)` : ''}${cs.length ? ` · ${esc(names(cs.map(c => c.uid)))} ${cs.length === 1 && cs[0].uid !== S.uid ? 'has' : 'have'} chipped in` : ''}</p>
+  const n = cs.length, b = nextB(S.profiles[p.to]?.birthday), img = potPhoto(p.spot);
+  const left = !b ? '' : b.days === 0 ? 'Birthday is today' : b.days === 1 ? '1 day remaining' : `${b.days} days remaining`;
+  const sorted = [...cs].sort((x, y) => y.amount - x.amount), top = sorted.length > 4 ? sorted.slice(0, 3) : sorted, rest = sorted.slice(top.length);
+  const line = (who, amt) => `<div class="row" style="gap:10px;font-size:15px">${personIcon}<span style="flex:1">${who}</span><b style="font-weight:600">$${amt}</b></div>`;
+  return `<div class="card" style="background:#fff;border-radius:22px;display:flex;flex-direction:column;gap:14px">
+    <div class="row" style="gap:14px;align-items:flex-start">
+      <div style="position:relative;width:84px;height:84px;flex:none;border-radius:16px;overflow:hidden;background:linear-gradient(135deg,#e4deff,#ffe3de);display:grid;place-items:center">${img ? `<img src="${esc(img)}" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" onerror="this.remove()">` : ''}${giftIcon(34, '#5b3df5')}</div>
+      <div style="flex:1;min-width:0"><b style="display:block;font:700 18px/1.25 'Bricolage Grotesque',sans-serif;color:var(--ink)">${esc(first(p.to))}'s Birthday Gift</b>
+        <span style="display:block;font-size:15px;margin-top:4px">${esc(p.spot?.name || 'A local spot')}${p.spot?.type ? ` · <span class="mute">${esc(p.spot.type)}</span>` : ''}</span>
+        <span class="mute" style="display:block;font-size:13px;margin-top:2px">${n} ${n === 1 ? 'friend' : 'friends'} contributing${left ? ' · ' + left : ''}</span></div></div>
+    <div class="row" style="align-items:baseline;gap:8px"><b style="font:700 26px/1 'Bricolage Grotesque',sans-serif;color:#1f7a4a">$${total}</b><span class="mute" style="flex:1;font-size:14px">of $${p.goal} goal</span><b style="font-weight:600">${pct}%</b></div>
+    <div style="height:10px;border-radius:5px;background:#eeedf2;overflow:hidden;margin-top:-6px" role="progressbar" aria-valuemin="0" aria-valuemax="${p.goal}" aria-valuenow="${total}" aria-label="Collected"><div style="height:100%;width:${pct}%;background:#1f7a4a;border-radius:5px"></div></div>
+    ${n ? `<div class="stack" style="gap:10px">${top.map(c => line(c.uid === S.uid ? 'You' : esc(first(c.uid)), c.amount)).join('')}${rest.length ? line('Other contributors', rest.reduce((a, c) => a + c.amount, 0)) : ''}</div>` : ''}
+    ${S.payOn && cs.some(c => c.paid) ? `<p class="mute" style="margin:-4px 0 0;font-size:13px">$${cs.filter(c => c.paid).reduce((a, c) => a + c.amount, 0)} paid so far</p>` : ''}
     <div class="row" style="gap:8px;flex-wrap:wrap">
-      ${me?.paid ? `<span class="chip" style="background:#fff;color:#0e5a34">Your part: $${me.amount} · Paid ✓</span>` : `<button class="btn s${me ? ' line' : ''}" style="${me ? 'border-color:#1f9d55;color:#0e5a34' : ''}" data-act="chip" data-id="${esc(p.id)}">${me ? `Your part: $${me.amount} · Change` : 'Chip in'}</button>${me && S.payOn ? `<button class="btn s" data-act="pay" data-kind="chip" data-id="${esc(p.id)}">Pay $${me.amount}</button>` : ''}`}
-      ${p.by === S.uid ? `<button class="btn dark s" data-act="sendpot" data-id="${esc(p.id)}"${total ? '' : ' disabled'}>${full ? `It's full! Send to ${esc(first(p.to))}` : `Send to ${esc(first(p.to))} now`}</button>${cs.some(c => c.paid) ? '' : `<button class="btn ghost s" data-act="cancelpot" data-id="${esc(p.id)}">Cancel</button>`}` : `<span style="font-size:12px">Started by ${esc(first(p.by))}</span>`}
-    </div></div>`;
+      ${me?.paid ? `<span class="chip" style="background:#e6f7ee;color:#0e5a34">Your part: $${me.amount} · Paid ✓</span>` : `<button class="btn s${me ? ' line' : ''}" style="${me ? 'border-color:#1f9d55;color:#0e5a34' : ''}" data-act="chip" data-id="${esc(p.id)}">${me ? `Your part: $${me.amount} · Change` : 'Chip in'}</button>${me && S.payOn ? `<button class="btn s" data-act="pay" data-kind="chip" data-id="${esc(p.id)}">Pay ${totalOf(me.amount)}</button>` : ''}`}
+      ${p.by === S.uid ? `<button class="btn dark s" data-act="sendpot" data-id="${esc(p.id)}"${total ? '' : ' disabled'}>${full ? `It's full! Send to ${esc(first(p.to))}` : `Send to ${esc(first(p.to))} now`}</button>${cs.some(c => c.paid) ? '' : `<button class="btn ghost s" data-act="cancelpot" data-id="${esc(p.id)}">Cancel</button>`}` : `<span class="mute" style="font-size:12px">Started by ${esc(first(p.by))}</span>`}
+    </div>
+    <div style="background:#f6f5f9;border-radius:12px;padding:12px;text-align:center;font-weight:600;font-size:14px">${n ? `One gift. ${n < WORDS.length ? WORDS[n] : n} ${n === 1 ? 'friend' : 'friends'}. One local business.` : 'One gift. Your friends. One local business.'}</div>
+  </div>`;
 }
 function giftCard(g) {
   const from = givers(g), money = g.amount > 0;
@@ -480,7 +496,7 @@ function schedCard(sch, closable) {
   return `<div class="card stack" style="gap:10px;position:relative">${closable ? xBtn('sched') : ''}<h2 style="padding-right:30px">Scheduled</h2>${sch.map(g => `<div class="row" style="gap:8px"><span style="flex:1;font-size:14px">${esc(giftLabel(g))} for <b style="font-weight:600">${esc(first(g.to))}</b><br><span class="mute" style="font-size:12px">Arrives ${esc(dayLabel(g.due))}${g.paid ? ' · Paid ✓' : ''}</span></span>${g.paid ? '' : `<button class="btn ghost s" data-act="unsched" data-id="${esc(g.id)}">Cancel</button>`}</div>`).join('')}</div>`;
 }
 function toPayCard(owe, closable) {
-  return `<div class="card stack" style="gap:10px;background:#e6f7ee;color:#0e5a34;position:relative"><h2 style="color:var(--ink);padding-right:30px">To pay</h2>${closable ? xBtn('topay', '#0e5a34') : ''}${owe.map(o => `<div class="row" style="gap:8px"><span style="flex:1;font-size:14px">${esc(o.label)}</span><button class="btn s" data-act="pay" data-kind="${o.kind}" data-id="${esc(o.id)}">Pay $${o.amount}</button></div>`).join('')}</div>`;
+  return `<div class="card stack" style="gap:10px;background:#e6f7ee;color:#0e5a34;position:relative"><h2 style="color:var(--ink);padding-right:30px">To pay</h2>${closable ? xBtn('topay', '#0e5a34') : ''}${owe.map(o => `<div class="row" style="gap:8px"><span style="flex:1;font-size:14px">${esc(o.label)}</span><button class="btn s" data-act="pay" data-kind="${o.kind}" data-id="${esc(o.id)}">Pay ${totalOf(o.amount)}</button></div>`).join('')}</div>`;
 }
 // Service fee on top of each payment, set on the server (api/_fee.js). Amounts in cents.
 const feeOf = a => (S.fee?.pct > 0 || S.fee?.flat > 0 ? Math.max(Math.round(S.fee.min * 100), Math.round((S.fee.flat || 0) * 100 + a * S.fee.pct)) : 0);
@@ -792,7 +808,7 @@ document.addEventListener('click', async e => {
     else { go('shop'); if (id && id !== S.shopFor) pickFor(id); scrollTo(0, 0); }
   }
   if (a === 'brand') { const b = BRANDS[+id]; S.compose = b[4] ? {to: S.shopFor || '', chain: '', kind: 'local', spot: {...b[4]}, amount: 25} : {to: S.shopFor || '', chain: '', kind: 'custom', label: b[3]}; render(); }
-  if (a === 'local') { const p = S.places?.[+id]; if (p) { S.compose = {to: S.shopFor || '', chain: '', kind: 'local', spot: {name: p.name, address: p.address, place_id: p.place_id}, amount: (!S.q && QUICK.find(x => x[0] === S.stype)?.[2]) || 10}; render(); } }
+  if (a === 'local') { const p = S.places?.[+id]; if (p) { S.compose = {to: S.shopFor || '', chain: '', kind: 'local', spot: {name: p.name, address: p.address, place_id: p.place_id, ...(p.type ? {type: p.type} : {}), ...(p.photo ? {photo: p.photo} : {})}, amount: (!S.q && QUICK.find(x => x[0] === S.stype)?.[2]) || 10}; render(); } }
   if (a === 'brandcard') { const b = S.brands?.find(x => x.id === id); if (b) { S.compose = {to: S.shopFor || '', chain: '', kind: 'local', spot: {name: b.name, address: 'Gift card', product: b.id, image: b.image, min: b.min, max: b.max}, amount: Math.min(b.max, Math.max(b.min, 25))}; render(); } }
   if (a === 'amt') { keep(); S.compose.amount = +id; render(); }
   if (a === 'goal') { keep(); S.compose.goal = +id; render(); }

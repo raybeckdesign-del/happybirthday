@@ -131,6 +131,9 @@ async function load() {
   S.potOpenOn = !S.potsOff && !(await sb.from('pots').select('open_to').limit(1)).error;
   const iv = S.potsOff ? {error: true} : await sb.from('pot_invites').select('pot,user_id,invited_by');
   S.invitesOn = !iv.error;
+  // Circle invites from friends (supabase/circle-invites.sql).
+  const civ = await sb.from('circle_invites').select('*');
+  S.circleInvOn = !civ.error; S.circleInvites = civ.error ? [] : civ.data || [];
   S.invites = {};
   if (S.invitesOn) for (const r of iv.data || []) (S.invites[r.pot] ||= {})[r.user_id] = r.invited_by;
   S.areaOn = !(await sb.from('profiles').select('area').limit(1)).error;
@@ -163,7 +166,7 @@ async function load() {
   if (!potCh && !(S.potsOff && S.friendsOff && !S.notesOn)) {
     potCh = sb.channel('hb-more');
     for (const table of [...(S.potsOff ? [] : ['pots', 'chips']), ...(S.friendsOff ? [] : ['friendships']), ...(S.cardsOn ? ['gift_cards'] : []), ...(S.balOn ? ['balances', 'card_auths', 'wallet_cards'] : [])]) potCh.on('postgres_changes', {event: '*', schema: 'public', table}, soon);
-    if (S.notesOn) potCh.on('postgres_changes', {event: 'INSERT', schema: 'public', table: 'notifications'}, p => { if (p.new?.user_id === S.uid && !S.notes.some(n => n.id === p.new.id)) { S.notes = [p.new, ...S.notes]; flash(noteText(p.new)); render(); if (p.new.kind === 'invited') soon(); } });
+    if (S.notesOn) potCh.on('postgres_changes', {event: 'INSERT', schema: 'public', table: 'notifications'}, p => { if (p.new?.user_id === S.uid && !S.notes.some(n => n.id === p.new.id)) { S.notes = [p.new, ...S.notes]; flash(noteText(p.new)); render(); if (p.new.kind === 'invited' || p.new.kind === 'circle') soon(); } });
     potCh.subscribe();
   }
   S.loaded = true;
@@ -263,6 +266,7 @@ const fn = s => String(s || '').split(' ')[0] || 'Someone';
 function noteText(n) {
   const who = n.is_group ? `${fn(n.actor_name)} and friends` : fn(n.actor_name);
   if (n.kind === 'got') return `${who} sent you a gift 🎁`;
+  if (n.kind === 'circle') return `${fn(n.actor_name)} invited you to join ${n.subject_name || 'a circle'} 👋`;
   if (n.kind === 'invited') return `${fn(n.actor_name)} invited you to add to ${fn(n.subject_name)}'s birthday gift 🎈`;
   if (n.kind === 'added') return `${fn(n.actor_name)} added $${n.amount || ''} to ${fn(n.subject_name)}'s birthday gift 💸`;
   const b = n.subject && nextB(S.profiles[n.subject]?.birthday);
@@ -450,6 +454,7 @@ function vHome() {
   if (turn && onHome('turn')) h += turnCard(turn, true);
   const asks = Object.values(S.friends).filter(f => f.status === 'pending' && f.incoming);
   if (asks.length && onHome('asks')) h += asksCard(asks, true);
+  h += circleInvCard();
   if (!circles.length && !friendIds().length) return h + `<div class="hero"><p class="tag" style="color:#eef4ff">Start here</p><h2 style="font-size:22px">Your circle is empty</h2><p class="sub">Find friends by name, start a circle for your family or team, or join one with a code someone sent you.</p><a class="btn w" href="#circle" style="display:grid;place-items:center;text-decoration:none">Find friends or start a circle</a></div></div>`;
   const bp = ps.find(p => p.n.days <= 30 && !bdayHidden(p));
   if (bp) h += bdayCard(bp);
@@ -527,7 +532,8 @@ function vCircle() {
       const c = S.circles[S.circle], mem = Object.values(S.members).filter(m => m.circle === S.circle);
       h += `<p class="mute" style="margin:0;font-size:14px">${esc(c.name)} circle · ${mem.length} ${mem.length === 1 ? 'person' : 'people'} · ${soonN} ${soonN === 1 ? 'birthday' : 'birthdays'} in the next month</p>
       ${ps.length ? `<div class="list">${ps.map(rowP).join('')}</div>` : `<p class="mute" style="margin:0;font-size:14px">Nobody else is here yet. Invite people below.</p>`}
-      <div class="row" style="border:1.5px dashed #d1d5db;border-radius:18px;padding:14px 16px"><div style="flex:1"><p style="margin:0;font-weight:600;font-size:14px">Grow the circle</p><p class="mute" style="margin:2px 0 0;font-size:12px">Invite code <b style="letter-spacing:.08em;color:var(--ink)">${esc(c.code)}</b>. Send the invite link by text.</p></div><button class="btn dark s" data-act="copy" data-id="${esc(c.code)}">Invite</button></div>
+      <div class="stack" style="gap:10px;border:1.5px dashed #d1d5db;border-radius:18px;padding:14px 16px"><div><p style="margin:0;font-weight:600;font-size:14px">Grow the circle</p><p class="mute" style="margin:2px 0 0;font-size:12px">${S.circleInvOn ? 'Invite friends who are on Givelo. For anyone else, send' : 'Send'} the invite code <b style="letter-spacing:.08em;color:var(--ink)">${esc(c.code)}</b> by text.</p></div><div class="row" style="gap:8px">${S.circleInvOn ? `<button class="btn s" data-act="circleinvite" data-id="${esc(c.id)}">Invite friends</button>` : ''}<button class="btn dark s" data-act="copy" data-id="${esc(c.code)}">${S.circleInvOn ? 'Copy invite link' : 'Invite'}</button></div>${(() => { const pend = (S.circleInvites || []).filter(i => i.circle === c.id && i.user_id !== S.uid); return pend.length ? `<p class="mute" style="margin:0;font-size:12px">Invited, waiting: ${esc(names(pend.map(i => i.user_id)))}</p>` : ''; })()}</div>
+
       ${c.created_by === S.uid ? `<button class="btn ghost s" style="align-self:flex-start;color:#b91c1c" data-act="delcircle" data-id="${esc(c.id)}">Delete this circle</button>` : `<button class="btn ghost s" style="align-self:flex-start" data-act="leavecircle" data-id="${esc(c.id)}">Leave this circle</button>`}`;
     }
   }
@@ -744,6 +750,12 @@ const onHome = k => { const hid = (store(HIDE_KEY(k)) || '').split(','); return 
 const xBtn = (k, color) => `<button data-act="hidecard" data-id="${k}" aria-label="Hide from Home. It stays in your profile." title="Hide (it stays in your profile)" style="all:unset;cursor:pointer;position:absolute;top:10px;right:10px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:${color || 'var(--ink)'};font-size:18px">✕</button>`;
 function turnCard(turn, closable) {
   return `<div class="card stack" style="gap:12px;background:#e8f0fe;border:2px solid var(--vio);position:relative">${closable ? xBtn('turn') : ''}<div><h2 style="padding-right:30px">Your turn to pass it on</h2><p style="margin:4px 0 0;font-size:14px">${esc(first(turn.at(-1).from))} sent you a gift. Send one to someone else.</p></div>${chainLine(turn, true)}<button class="btn" data-act="send" data-chain="${esc(turn[0].chain)}">Pass it on</button></div>`;
+}
+// Invites to join a circle, from friends. Join shares your birthday with everyone in it.
+function circleInvCard() {
+  const mine = (S.circleInvites || []).filter(i => i.user_id === S.uid);
+  if (!mine.length) return '';
+  return `<div class="card stack" id="circleinv" style="gap:10px;background:#e8f0fe"><h2>Circle ${mine.length === 1 ? 'invite' : 'invites'}</h2>${mine.map(i => `<div class="stack" style="gap:8px;padding:4px 0"><p style="margin:0;font-size:15px"><b style="font-weight:600">${esc(fn(i.inviter_name) || 'A friend')}</b> invited you to join <b style="font-weight:600">${esc(i.circle_name || 'a circle')}</b>.</p><p class="mute" style="margin:-4px 0 0;font-size:13px">Everyone in the circle sees each other's birthdays.</p><div class="row" style="gap:8px"><button class="btn s" data-act="cjoin" data-id="${esc(i.circle)}">Join</button><button class="btn ghost s" data-act="cno" data-id="${esc(i.circle)}">No thanks</button></div></div>`).join('')}</div>`;
 }
 function asksCard(asks, closable) {
   return `<div class="card stack" style="gap:10px;background:#e8f0fe;position:relative">${closable ? xBtn('asks') : ''}<h2 style="padding-right:30px">Friend ${asks.length === 1 ? 'request' : 'requests'}</h2>${asks.map(f => `<div class="row" style="gap:8px"><div style="flex:1"><b style="display:block;font-weight:600">${esc(f.name)}</b><span class="mute" style="font-size:12px">${f.username ? '@' + esc(f.username) + ' · ' : ''}wants to be friends</span></div><button class="btn s" data-act="befriend" data-id="${esc(f.uid)}">Accept</button><button class="btn ghost s" data-act="unfriend" data-id="${esc(f.uid)}">Decline</button></div>`).join('')}</div>`;
@@ -1025,10 +1037,21 @@ function inviteable(p) {
 function pickList(list, picked, maxH) {
   const pic = x => { const ph = photo(x.uid); return `<span style="width:40px;height:40px;flex:none;border-radius:50%;overflow:hidden;background:#e8f0fe;color:#2563eb;display:grid;place-items:center;font-weight:700">${ph ? `<img src="${esc(ph)}" alt="" style="width:100%;height:100%;object-fit:cover">` : esc((x.name.match(/[A-Za-z0-9]/) || ['?'])[0].toUpperCase())}</span>`; };
   return `${list.length > 6 ? `<input type="search" id="invq" placeholder="Search your friends" aria-label="Search your friends" autocomplete="off">` : ''}
-    <div class="stack" id="invlist" style="gap:0;max-height:${maxH};overflow:auto">${list.map(x => `<label class="row" data-name="${esc((x.name + ' ' + x.username).toLowerCase())}" style="gap:12px;padding:10px 2px;border-bottom:1px solid #e5e7eb;cursor:${x.st ? 'default' : 'pointer'};font-weight:400;margin:0">${pic(x)}<span style="flex:1;min-width:0"><b style="display:block;font-weight:600">${esc(x.name)}</b>${x.username ? `<span class="mute" style="font-size:12px">@${esc(x.username)}</span>` : ''}</span>${x.st ? `<span class="mute" style="font-size:13px">${x.st === 'in' ? 'In the gift' : 'Invited ✓'}</span>` : `<input type="checkbox" name="who" value="${esc(x.uid)}"${picked?.has(x.uid) ? ' checked' : ''} style="width:22px;height:22px">`}</label>`).join('')}</div>
+    <div class="stack" id="invlist" style="gap:0;max-height:${maxH};overflow:auto">${list.map(x => `<label class="row" data-name="${esc((x.name + ' ' + x.username).toLowerCase())}" style="gap:12px;padding:10px 2px;border-bottom:1px solid #e5e7eb;cursor:${x.st ? 'default' : 'pointer'};font-weight:400;margin:0">${pic(x)}<span style="flex:1;min-width:0"><b style="display:block;font-weight:600">${esc(x.name)}</b>${x.username ? `<span class="mute" style="font-size:12px">@${esc(x.username)}</span>` : ''}</span>${x.st ? `<span class="mute" style="font-size:13px">${x.st === 'in' ? (x.inLabel || 'In the gift') : 'Invited ✓'}</span>` : `<input type="checkbox" name="who" value="${esc(x.uid)}"${picked?.has(x.uid) ? ' checked' : ''} style="width:22px;height:22px">`}</label>`).join('')}</div>
     <p class="mute" id="invnone" hidden style="margin:0">No one by that name.</p>`;
 }
 function vInvite(c) {
+  if (c.circle) {
+    const ci = S.circles[c.circle]; if (!ci) return '';
+    const inIt = uid => S.members[c.circle + '_' + uid], waiting = uid => (S.circleInvites || []).some(i => i.circle === c.circle && i.user_id === uid);
+    const list = friendIds().map(uid => ({uid, name: S.profiles[uid].name || 'Someone', username: S.profiles[uid].username || '', st: inIt(uid) ? 'in' : waiting(uid) ? 'invited' : '', inLabel: 'In the circle'})).sort((a, b) => !!a.st - !!b.st || a.name.localeCompare(b.name));
+    const open = list.filter(x => !x.st).length;
+    return `<div class="sheet" data-act="sheetbg"><form class="stack" data-form="invite" role="dialog" aria-modal="true" aria-label="Invite friends" style="gap:12px">
+    <div class="row" style="justify-content:space-between"><h2 style="font-size:22px">Invite to ${esc(ci.name)}</h2><button type="button" class="btn ghost s" data-act="cancel">Cancel</button></div>
+    <p class="mute" style="margin:-6px 0 0;font-size:14px">They get a notification and choose to join. Everyone in the circle sees each other's birthdays.</p>
+    ${list.length ? pickList(list, null, '46vh') : `<p class="mute" style="margin:8px 0">Add friends first, then you can invite them here. Or send the code ${esc(ci.code)}.</p>`}
+    ${open ? `<button class="btn" id="invgo" disabled>Send invites</button>` : list.length ? `<p class="mute" style="margin:0">All your friends are in or invited.</p>` : `<a class="btn line" href="#circle" style="display:grid;place-items:center;text-decoration:none">Find friends</a>`}</form></div>`;
+  }
   const p = S.pots[c.pot]; if (!p) return '';
   const list = inviteable(p), open = list.filter(x => !x.st).length;
   return `<div class="sheet" data-act="sheetbg"><form class="stack" data-form="invite" role="dialog" aria-modal="true" aria-label="Invite friends" style="gap:12px">
@@ -1197,6 +1220,7 @@ document.addEventListener('click', async e => {
     const n = S.notes.find(x => String(x.id) === id); if (!n) return;
     if (n.kind === 'got' && n.gift && S.gifts[n.gift]) { S.open = n.gift; S.tab = 'home'; history.replaceState(null, '', '#home'); render(); scrollTo(0, 0); }
     else if (n.kind === 'got') go('wallet');
+    else if (n.kind === 'circle') { go('home'); setTimeout(() => $('#circleinv')?.scrollIntoView({block: 'center'}), 80); }
     else if (n.kind === 'added' || n.kind === 'invited') { go('home'); setTimeout(() => document.querySelector(`[data-act=chip][data-id="${n.pot}"]`)?.closest('.card')?.scrollIntoView({block: 'center'}), 80); }
     else { go('shop'); pickFor(n.subject); scrollTo(0, 0); }
   }
@@ -1235,6 +1259,14 @@ document.addEventListener('click', async e => {
   if (a === 'chip') { const me = S.chips[id + '_' + S.uid]; S.compose = {mode: 'chip', pot: id, amount: me?.amount || 20, note: me?.note || ''}; render(); }
   if (a === 'unchip') { if (await act(sb.from('chips').delete().eq('pot', id).eq('user_id', S.uid), 'Your money was taken back.')) { S.compose = null; render(); } }
   if (a === 'sendpot') { const p = S.pots[id], n = chipsOf(id).length, total = potTotal(id); if (p && await act(sb.rpc('send_pot', {p: id}))) pushNow(), flash(`Sent! ${first(p.to)} gets $${total} to spend at ${p.spot?.name || 'a local spot'}, from ${n} ${n === 1 ? 'person' : 'people'}.`); }
+  if (a === 'circleinvite') { S.compose = {mode: 'invite', circle: id}; render(); return; }
+  if (a === 'cjoin' || a === 'cno') {
+    t.disabled = true; const i = (S.circleInvites || []).find(x => x.circle === id && x.user_id === S.uid);
+    const r = await sb.rpc('answer_circle_invite', {c: id, yes: a === 'cjoin'});
+    if (r.error) { t.disabled = false; flash('That did not work. Try again.'); return; }
+    await load(); if (a === 'cjoin') { S.circle = id; flash(`You joined ${i?.circle_name || 'the circle'}.`); go('circle'); } else { flash('No problem. Invite declined.'); render(); }
+    return;
+  }
   if (a === 'potinvite') { S.compose = {mode: 'invite', pot: id}; render(); return; }
   if (a === 'openpick') { if (S.compose) S.compose.open = t.value; return; }
   if (a === 'potopen') {
@@ -1302,6 +1334,11 @@ document.addEventListener('submit', async e => {
     }
     if (kind === 'invite') {
       const who = [...f.querySelectorAll('input[name=who]:checked')].map(x => x.value), p = S.pots[S.compose?.pot];
+      if (S.compose?.circle && who.length) {
+        const r = await sb.rpc('invite_to_circle', {c: S.compose.circle, people: who});
+        if (r.error) { console.error(r.error); flash('The invites did not send. Please try again.'); return; }
+        S.compose = null; pushNow(); flash(who.length === 1 ? `Invited ${first(who[0])}. They'll get a notification.` : `Invited ${who.length} friends. They'll get a notification.`); await load(); return;
+      }
       if (!who.length || !p) return;
       const r = await sb.rpc('invite_to_pot', {p: p.id, people: who});
       if (r.error) { console.error(r.error); flash('The invites did not send. Please try again.'); return; }

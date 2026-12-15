@@ -174,6 +174,12 @@ Run `supabase/pot-open.sql` once (after `pot-invites.sql`). When someone starts 
 switch it while it's open. Either way, a group gift is one gift and one card for the birthday person,
 however many people add money.
 
+## Invite friends to a circle
+
+Run `supabase/circle-invites.sql` once. In a circle, **Invite friends** lists your Givelo friends; the ones
+you pick get a notification and a card on Home with **Join** or **No thanks** (joining shares their
+birthday with the circle, so they say yes first). The invite code is still there for people not on Givelo.
+
 ## Birthdays are locked
 A birthday can be fixed for 24 hours after it's first saved, then it's locked, so nobody can move it
 around to get more gifts. Run `supabase/birthday-lock.sql` once. To fix one for someone, change it in the

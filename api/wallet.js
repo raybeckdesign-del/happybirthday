@@ -44,13 +44,16 @@ export default async function handler(req, res) {
       const [have] = await db(`wallet_cards?user_id=eq.${user.id}&select=last4,status`);
       if (have) return res.status(200).json(have);
       const f = { first: text(b.first, 40), last: text(b.last, 40), line1: text(b.line1, 80), city: text(b.city, 40), state: text(b.state, 2).toUpperCase(), zip: text(b.zip, 10) };
+      // Stripe needs a mobile number (it texts security codes). US numbers -> +1XXXXXXXXXX.
+      const digits = String(b.phone || '').replace(/\D/g, ''), phone = digits.length === 10 ? '+1' + digits : digits.length === 11 && digits[0] === '1' ? '+' + digits : '';
+      if (!phone) return res.status(400).json({ error: 'Enter your 10-digit mobile number.' });
       if (!f.first || !f.last || !f.line1 || !f.city || !/^[A-Z]{2}$/.test(f.state) || !/^\d{5}(-\d{4})?$/.test(f.zip)) return res.status(400).json({ error: 'Fill in your name and full address.' });
       if (!b.agree) return res.status(400).json({ error: 'Please agree to the card terms.' });
       const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || '0.0.0.0';
       // A retry reuses the cardholder made the first time.
       const mine = user.email ? (await stripe(`issuing/cardholders?email=${encodeURIComponent(user.email)}&limit=20`, null, 'GET').catch(() => null))?.data?.find(h => h.metadata?.user === user.id) : null;
-      const holder = mine || await stripe('issuing/cardholders', {
-        type: 'individual', name: `${f.first} ${f.last}`, email: user.email || undefined,
+      const holder = mine ? await stripe(`issuing/cardholders/${mine.id}`, { phone_number: phone }) : await stripe('issuing/cardholders', {
+        type: 'individual', name: `${f.first} ${f.last}`, email: user.email || undefined, phone_number: phone,
         billing: { address: { line1: f.line1, city: f.city, state: f.state, postal_code: f.zip, country: 'US' } },
         individual: { first_name: f.first, last_name: f.last, card_issuing: { user_terms_acceptance: { date: Math.floor(Date.now() / 1000), ip } } },
         metadata: { user: user.id },

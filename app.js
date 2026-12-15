@@ -619,8 +619,9 @@ function cardSignup() {
   if (!S.wallet?.card || S.card) return '';
   if (!S.cardForm) return `<div class="card stack" style="gap:10px;background:#e8f0fe"><h2>Get your Givelo card</h2><p style="margin:0;font-size:14px">A free card that only spends your gift money, and only at the shop each gift was for.${S.wallet.live ? '' : ' This is a test card: no real money moves.'}</p><button class="btn" data-act="cardform">Get my card</button></div>`;
   const inp = (n, label, extra = '') => `<label style="display:block;font-size:13px;font-weight:600">${label}<input name="${n}" required ${extra} style="display:block;width:100%;box-sizing:border-box;margin-top:4px"></label>`;
-  return `<form class="card stack" data-form="getcard" style="gap:10px"><h2>Get your Givelo card</h2><p class="mute" style="margin:0;font-size:13px">Card companies need your legal name and home address.</p>
+  return `<form class="card stack" data-form="getcard" style="gap:10px"><h2>Get your Givelo card</h2><p class="mute" style="margin:0;font-size:13px">Card companies need your legal name, home address and mobile number (for security codes).</p>
     <div class="row" style="gap:8px"><div style="flex:1">${inp('first', 'First name', 'autocomplete="given-name"')}</div><div style="flex:1">${inp('last', 'Last name', 'autocomplete="family-name"')}</div></div>
+    ${inp('phone', 'Mobile number', 'type="tel" inputmode="tel" maxlength="20" placeholder="(555) 123-4567" autocomplete="tel"')}
     ${inp('line1', 'Street address', 'autocomplete="address-line1"')}
     <div class="row" style="gap:8px"><div style="flex:2">${inp('city', 'City', 'autocomplete="address-level2"')}</div><div style="flex:1">${inp('state', 'State', 'maxlength="2" placeholder="NJ" autocomplete="address-level1"')}</div><div style="flex:1.4">${inp('zip', 'ZIP', 'inputmode="numeric" maxlength="10" autocomplete="postal-code"')}</div></div>
     <label class="row" style="gap:8px;font-size:13px;align-items:flex-start"><input type="checkbox" name="agree" required style="margin-top:2px"> <span>I agree to the card terms. The card only works for gift money at the shops it was given for.</span></label>
@@ -1264,7 +1265,7 @@ document.addEventListener('submit', async e => {
     }
     if (kind === 'getcard') {
       const v = n => f.elements[n].value.trim();
-      const j = await walletApi({action: 'card', first: v('first'), last: v('last'), line1: v('line1'), city: v('city'), state: v('state'), zip: v('zip'), agree: f.elements.agree.checked});
+      const j = await walletApi({action: 'card', first: v('first'), last: v('last'), line1: v('line1'), city: v('city'), state: v('state'), zip: v('zip'), phone: v('phone'), agree: f.elements.agree.checked});
       S.card = j; S.cardForm = false; flash('Your Givelo card is ready.'); await load();
     }
     if (kind === 'testtap') {

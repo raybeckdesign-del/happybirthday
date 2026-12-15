@@ -58,7 +58,7 @@ export async function financialAccount() {
   if (set) return set;
   if (faCache) return faCache;
   let a = usable((await getJson('v1/treasury/financial_accounts?limit=10'))?.data);
-  for (const v of a ? [] : [null, '2026-09-30.preview', '2026-06-24.preview', '2026-03-25.preview', '2025-12-15.preview', '2025-10-29.preview', '2025-09-30.preview']) {
+  for (const v of a ? [] : [null, '2026-11-18.endive', '2026-09-30.preview', '2026-06-24.preview', '2026-03-25.preview', '2025-12-15.preview', '2025-10-29.preview', '2025-09-30.preview']) {
     a = usable((await getJson('v2/money_management/financial_accounts?limit=10', v ? { 'Stripe-Version': v } : {}))?.data);
     if (a) break;
   }

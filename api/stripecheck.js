@@ -24,7 +24,7 @@ export default async function handler(req, res) {
     ? (v1.j.data || []).map(a => pick(a, ['id', 'status', 'status_details', 'active_features', 'pending_features', 'restricted_features', 'supported_currencies']))
     : { http: v1.status, error: v1.j?.error?.message };
   out.v2 = [];
-  for (const v of [null, '2026-09-30.preview', '2026-06-24.preview', '2026-03-25.preview', '2025-12-15.preview', '2025-10-29.preview', '2025-09-30.preview']) {
+  for (const v of [null, '2026-11-18.endive', '2026-11-18.preview', '2026-09-30.preview', '2026-06-24.preview', '2026-03-25.preview', '2025-12-15.preview', '2025-10-29.preview', '2025-09-30.preview']) {
     const r = await get('v2/money_management/financial_accounts?limit=10', v ? { 'Stripe-Version': v } : {});
     out.v2.push({ version: v, http: r.status, error: r.j?.error?.message, data: r.j?.data });
     if (r.status === 200) break;

@@ -23,6 +23,7 @@ function message(n) {
   const who = n.is_group ? `${n.actor_name.split(' ')[0]} and friends` : n.actor_name.split(' ')[0] || 'Someone';
   const them = n.subject_name.split(' ')[0] || 'a friend';
   if (n.kind === 'got') return { title: `🎁 ${who} sent you a gift`, body: 'Open it in Givelo.', url: '/#wallet' };
+  if (n.kind === 'chat') return { title: `💬 ${n.actor_name.split(' ')[0] || 'Someone'} in ${n.subject_name || 'your circle'}`, body: n.preview || 'New message', url: n.circle ? `/#chat-${n.circle}` : '/#circle' };
   if (n.kind === 'circle') return { title: `👋 ${n.actor_name.split(' ')[0] || 'A friend'} invited you to join ${n.subject_name || 'a circle'}`, body: 'Tap to join. Everyone in it sees each other\'s birthdays.', url: '/#home' };
   if (n.kind === 'invited') return { title: `🎈 ${n.actor_name.split(' ')[0] || 'A friend'} invited you to ${them}'s birthday gift`, body: 'Tap to add money. It stays a surprise until it is sent.', url: '/#home' };
   if (n.kind === 'added') return { title: `💸 ${n.actor_name.split(' ')[0] || 'Someone'} added $${n.amount || ''} to ${them}'s birthday gift`, body: 'Tap to see the group gift, or add some too.', url: '/#home' };

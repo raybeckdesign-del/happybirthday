@@ -185,6 +185,10 @@ Run `supabase/circle-chat.sql` once. Each circle gets a group chat (only people 
 or post; you can delete your own messages) and, like a group text, a photo and name that anyone in the
 circle can change: tap the circle's picture. New messages show up live, with a red count on the circle.
 
+Run `supabase/chat-notes.sql` once to get phone notifications for chat ("💬 Jess in Beach Crew: …").
+Each person gets at most one every 5 minutes per circle, and none while they're chatting there
+themselves. **Mute** in a circle's chat turns them off just for you.
+
 ## Birthdays are locked
 A birthday can be fixed for 24 hours after it's first saved, then it's locked, so nobody can move it
 around to get more gifts. Run `supabase/birthday-lock.sql` once. To fix one for someone, change it in the

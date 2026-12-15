@@ -139,6 +139,8 @@ async function load() {
   S.chatOn = !cm.error;
   S.msgs = {};
   if (S.chatOn) for (const r of [...(cm.data || [])].reverse()) (S.msgs[r.circle] ||= []).push(r);
+  const mu = S.chatOn ? await sb.from('members').select('circle_id,muted').eq('user_id', S.uid) : {error: true};
+  S.muteOn = !mu.error; S.muted = new Set(mu.error ? [] : (mu.data || []).filter(r => r.muted).map(r => r.circle_id));
   if (S.chatOn) { const cp = await sb.from('circles').select('id,photo'); for (const r of cp.data || []) if (S.circles[r.id]) S.circles[r.id].photo = r.photo; }
   S.invites = {};
   if (S.invitesOn) for (const r of iv.data || []) (S.invites[r.pot] ||= {})[r.user_id] = r.invited_by;
@@ -173,7 +175,7 @@ async function load() {
     potCh = sb.channel('hb-more');
     for (const table of [...(S.potsOff ? [] : ['pots', 'chips']), ...(S.friendsOff ? [] : ['friendships']), ...(S.cardsOn ? ['gift_cards'] : []), ...(S.balOn ? ['balances', 'card_auths', 'wallet_cards'] : [])]) potCh.on('postgres_changes', {event: '*', schema: 'public', table}, soon);
     if (S.chatOn) potCh.on('postgres_changes', {event: 'INSERT', schema: 'public', table: 'circle_messages'}, p => gotMsg(p.new)).on('postgres_changes', {event: 'DELETE', schema: 'public', table: 'circle_messages'}, p => { const id = p.old?.id; if (!id) return; for (const k in S.msgs) S.msgs[k] = S.msgs[k].filter(m => m.id !== id); render(); });
-    if (S.notesOn) potCh.on('postgres_changes', {event: 'INSERT', schema: 'public', table: 'notifications'}, p => { if (p.new?.user_id === S.uid && !S.notes.some(n => n.id === p.new.id)) { S.notes = [p.new, ...S.notes]; flash(noteText(p.new)); render(); if (p.new.kind === 'invited' || p.new.kind === 'circle') soon(); } });
+    if (S.notesOn) potCh.on('postgres_changes', {event: 'INSERT', schema: 'public', table: 'notifications'}, p => { if (p.new?.user_id === S.uid && !S.notes.some(n => n.id === p.new.id)) { S.notes = [p.new, ...S.notes]; if (p.new.kind !== 'chat') flash(noteText(p.new)); render(); if (p.new.kind === 'invited' || p.new.kind === 'circle') soon(); } });
     potCh.subscribe();
   }
   S.loaded = true;
@@ -273,6 +275,7 @@ const fn = s => String(s || '').split(' ')[0] || 'Someone';
 function noteText(n) {
   const who = n.is_group ? `${fn(n.actor_name)} and friends` : fn(n.actor_name);
   if (n.kind === 'got') return `${who} sent you a gift 🎁`;
+  if (n.kind === 'chat') return `💬 ${fn(n.actor_name)} in ${n.subject_name || 'your circle'}: ${n.preview || ''}`;
   if (n.kind === 'circle') return `${fn(n.actor_name)} invited you to join ${n.subject_name || 'a circle'} 👋`;
   if (n.kind === 'invited') return `${fn(n.actor_name)} invited you to add to ${fn(n.subject_name)}'s birthday gift 🎈`;
   if (n.kind === 'added') return `${fn(n.actor_name)} added $${n.amount || ''} to ${fn(n.subject_name)}'s birthday gift 💸`;
@@ -333,7 +336,7 @@ function vNotes() {
   if (S.notes.some(n => !n.read_at)) setTimeout(markRead, 1200);
   return `<div class="stack">${header()}<a href="#me" class="btn line s" style="align-self:flex-start;border-color:#d1d5db;color:var(--ink);display:inline-grid;place-items:center;text-decoration:none">‹ Menu</a><h1>Notifications</h1>
   ${pushCard()}
-  ${S.notes.length ? `<div class="list">${S.notes.map(n => `<button data-act="note" data-id="${esc(n.id)}" style="all:unset;cursor:pointer;display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)">${n.subject && S.profiles[n.subject] ? av(n.kind === 'got' ? n.actor : n.subject) : `<span class="av">🎁</span>`}<span style="flex:1;min-width:0"><span style="display:block;font-size:15px;${n.read_at ? '' : 'font-weight:600'}">${esc(noteText(n))}</span><span class="mute" style="font-size:12px">${esc(ago(n.created_at))}</span></span>${n.read_at ? '' : '<span aria-label="new" style="width:9px;height:9px;border-radius:50%;background:var(--vio)"></span>'}</button>`).join('')}</div>`
+  ${S.notes.length ? `<div class="list">${S.notes.map(n => `<button data-act="note" data-id="${esc(n.id)}" style="all:unset;cursor:pointer;display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)">${n.kind === 'chat' ? (S.profiles[n.actor] ? av(n.actor) : `<span class="av">💬</span>`) : n.subject && S.profiles[n.subject] ? av(n.kind === 'got' ? n.actor : n.subject) : `<span class="av">🎁</span>`}<span style="flex:1;min-width:0"><span style="display:block;font-size:15px;${n.read_at ? '' : 'font-weight:600'}">${esc(noteText(n))}</span><span class="mute" style="font-size:12px">${esc(ago(n.created_at))}</span></span>${n.read_at ? '' : '<span aria-label="new" style="width:9px;height:9px;border-radius:50%;background:var(--vio)"></span>'}</button>`).join('')}</div>`
     : `<p class="mute">Nothing yet. When someone in your circle gets a gift, you'll see it here.</p>`}</div>`;
 }
 function ago(t) {
@@ -545,8 +548,21 @@ function gotMsg(m) {
   if (!here && m.user_id !== S.uid && S.circles[m.circle]) flash(`${first(m.user_id)} in ${S.circles[m.circle].name}: ${m.body.length > 60 ? m.body.slice(0, 57) + '…' : m.body}`);
   render();
 }
+function openChat(cid) {
+  if (!S.circles[cid]) { go('circle'); return; }
+  S.circle = cid; S.open = null; S.toChat = true; go('circle');
+}
+// Seeing a circle's chat clears its chat notifications.
+function readChatNotes(cid) {
+  const un = (S.notes || []).filter(n => n.kind === 'chat' && n.circle === cid && !n.read_at);
+  if (!un.length) return;
+  const now = new Date().toISOString(); un.forEach(n => { n.read_at = now; });
+  sb.rpc('read_circle_notes', {c: cid}).then(r => { if (r.error) console.error(r.error); });
+  setTimeout(render, 0);
+}
 function chatBox(c) {
   const ms = S.msgs[c.id] || [];
+  if (S.notesOn) readChatNotes(c.id);
   if (ms.length) store(seenKey(c.id), String(ms[ms.length - 1].id));
   let prev = null, out = '';
   for (const m of ms) {
@@ -560,7 +576,7 @@ function chatBox(c) {
     prev = m;
   }
   return `<div class="card stack" style="gap:10px;padding:14px;background:#fff;border:1px solid var(--line)">
-    <div class="row" style="gap:8px"><b style="flex:1;font:700 17px/1.2 'Bricolage Grotesque',sans-serif">Group chat</b><span class="mute" style="font-size:12px">Only people in ${esc(c.name)} see this</span></div>
+    <div class="row" style="gap:8px"><div style="flex:1;min-width:0"><b style="display:block;font:700 17px/1.2 'Bricolage Grotesque',sans-serif">Group chat</b><span class="mute" style="font-size:12px">Only people in ${esc(c.name)} see this</span></div>${S.muteOn ? `<button type="button" class="btn ghost s" data-act="mutechat" data-id="${esc(c.id)}" aria-pressed="${S.muted.has(c.id)}" style="flex:none;font-size:13px">${S.muted.has(c.id) ? '🔕 Muted' : '🔔 Mute'}</button>` : ''}</div>
     <div id="chatlog" data-c="${esc(c.id)}" style="display:flex;flex-direction:column;gap:3px;max-height:420px;overflow-y:auto;overscroll-behavior:contain;padding:2px">${out || '<p class="mute" style="margin:18px 0;text-align:center;font-size:14px">No messages yet. Say hi 👋</p>'}</div>
     <form class="row" data-form="chat" style="gap:8px"><input type="hidden" name="circle" value="${esc(c.id)}"><input id="chatin" name="body" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="Message ${esc(c.name)}" aria-label="Message ${esc(c.name)}" style="flex:1;min-width:0;border-radius:999px"><button class="btn s">Send</button></form>
   </div>`;
@@ -1182,6 +1198,7 @@ function render() {
   v.innerHTML = g ? vGift(g) : S.tab === 'circle' ? vCircle() : S.tab === 'shop' ? vShop() : S.tab === 'me' ? vMe() : S.tab === 'wallet' ? vWallet() : S.tab === 'history' ? vHistory() : S.tab === 'notes' ? vNotes() : S.tab === 'party' ? vParty() : vHome();
   keepTyped(v, typed);
   const nl = $('#chatlog'); if (nl) nl.scrollTop = stick || clFor !== nl.dataset.c ? nl.scrollHeight : clTop;
+  if (nl && S.toChat) { S.toChat = false; setTimeout(() => { const r = $('#chatlog')?.closest('.card')?.getBoundingClientRect(); if (r) scrollBy(0, Math.max(r.bottom - (innerHeight - 100), Math.min(0, r.top - 80))); }, 60); }
   $('#sheet').innerHTML = vSheet();
 }
 function keepTyped(v, typed) {
@@ -1297,6 +1314,7 @@ document.addEventListener('click', async e => {
     const n = S.notes.find(x => String(x.id) === id); if (!n) return;
     if (n.kind === 'got' && n.gift && S.gifts[n.gift]) { S.open = n.gift; S.tab = 'home'; history.replaceState(null, '', '#home'); render(); scrollTo(0, 0); }
     else if (n.kind === 'got') go('wallet');
+    else if (n.kind === 'chat') openChat(n.circle);
     else if (n.kind === 'circle') { go('home'); setTimeout(() => $('#circleinv')?.scrollIntoView({block: 'center'}), 80); }
     else if (n.kind === 'added' || n.kind === 'invited') { go('home'); setTimeout(() => document.querySelector(`[data-act=chip][data-id="${n.pot}"]`)?.closest('.card')?.scrollIntoView({block: 'center'}), 80); }
     else { go('shop'); pickFor(n.subject); scrollTo(0, 0); }
@@ -1337,6 +1355,12 @@ document.addEventListener('click', async e => {
   if (a === 'unchip') { if (await act(sb.from('chips').delete().eq('pot', id).eq('user_id', S.uid), 'Your money was taken back.')) { S.compose = null; render(); } }
   if (a === 'sendpot') { const p = S.pots[id], n = chipsOf(id).length, total = potTotal(id); if (p && await act(sb.rpc('send_pot', {p: id}))) pushNow(), flash(`Sent! ${first(p.to)} gets $${total} to spend at ${p.spot?.name || 'a local spot'}, from ${n} ${n === 1 ? 'person' : 'people'}.`); }
   if (a === 'circleedit') { S.circleEdit = S.circleEdit === id ? null : id; render(); if (S.circleEdit) setTimeout(() => $('#cen')?.focus(), 50); return; }
+  if (a === 'mutechat') {
+    const on = !S.muted.has(id), r = await sb.rpc('mute_circle', {c: id, mute: on});
+    if (r.error) { console.error(r.error); flash('That did not work. Please try again.'); return; }
+    if (on) S.muted.add(id); else S.muted.delete(id);
+    flash(on ? `Muted. You won't get notifications from ${S.circles[id]?.name || 'this'} chat.` : `Unmuted. You'll get notifications from ${S.circles[id]?.name || 'this'} chat.`); render(); return;
+  }
   if (a === 'msgsel') { S.msgSel = S.msgSel === +id ? null : +id; render(); return; }
   if (a === 'msgdel') {
     if (!confirm('Delete this message for everyone?')) return;
@@ -1489,7 +1513,7 @@ document.addEventListener('submit', async e => {
       if (!body) return;
       const r = await sb.from('circle_messages').insert({circle: cid, body: body.slice(0, 500)}).select().single();
       if (r.error) { console.error(r.error); flash('That message did not send. Please try again.'); return; }
-      f.body.value = ''; delete f.body.dataset.dirty; gotMsg(r.data); setTimeout(() => $('#chatin')?.focus(), 0);
+      f.body.value = ''; delete f.body.dataset.dirty; gotMsg(r.data); pushNow(); setTimeout(() => $('#chatin')?.focus(), 0);
     }
     if (kind === 'circleedit') {
       const cid = f.circle.value, c = S.circles[cid], name = f.elements.name.value.trim();
@@ -1551,6 +1575,7 @@ function route() {
   if (h.startsWith('friend-')) { S.pendingFriend = h.slice(7).toLowerCase(); store('hb-friend', S.pendingFriend); if (S.loaded && S.profiles[S.uid] && !S.friendsOff) useLink(S.pendingFriend); }
   else if (h.startsWith('add-')) { S.pendingAdd = h.slice(4).toLowerCase(); store('hb-add', S.pendingAdd); S.tab = 'circle'; if (S.loaded && S.profiles[S.uid] && !S.friendsOff) addByLink(S.pendingAdd); }
   else if (h.startsWith('join-')) { S.pendingJoin = h.slice(5).toUpperCase(); store('hb-join', S.pendingJoin); if (S.loaded && S.profiles[S.uid]) joinCode(S.pendingJoin); }
+  else if (h.startsWith('chat-')) { S.circle = h.slice(5); S.tab = 'circle'; S.open = null; history.replaceState(null, '', '#circle'); S.toChat = true; render(); return; }
   else if (TABS.includes(h)) { if (h !== 'shop') S.favMode = false; S.tab = h; S.open = null; }
   render(); scrollTo(0, 0);
 }

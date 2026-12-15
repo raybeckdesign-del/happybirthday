@@ -798,17 +798,22 @@ async function startStripe(o) {
   try {
     await loadStripe();
     const stripe = ST?.stripe || window.Stripe(S.sp.key);
-    const {clientSecret, id} = await payApi({action: 'stripe-create', kind: o.kind, id: o.id});
     if (!$('#st-express')) return; // the sheet was closed meanwhile
-    const elements = stripe.elements({clientSecret, appearance: {theme: 'stripe', variables: {colorPrimary: '#2563eb', borderRadius: '12px', fontFamily: 'Inter, system-ui, sans-serif'}}, fonts: [{cssSrc: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap'}]});
-    ST = {stripe, elements, clientSecret, id, o, card: null};
+    // Stripe's "deferred" setup: the form is shown first; the payment is created only when Pay is tapped.
+    const cents = o.amount * 100 + feeOf(o.amount);
+    const elements = stripe.elements({mode: 'payment', amount: cents, currency: 'usd', appearance: {theme: 'stripe', variables: {colorPrimary: '#2563eb', borderRadius: '12px', fontFamily: 'Inter, system-ui, sans-serif'}}, fonts: [{cssSrc: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap'}]});
+    ST = {stripe, elements, o, card: null};
     const confirm = async () => {
-      // Stripe needs the form checked first, right when Pay is tapped.
+      // 1. Check the form, right when Pay is tapped (Stripe requires this first).
       const sub = await elements.submit();
       if (sub.error) { flash(sub.error.message || 'Check your card details.'); return false; }
-      const {error, paymentIntent} = await stripe.confirmPayment({elements, clientSecret, redirect: 'if_required', confirmParams: {return_url: `${location.origin}/#home`}});
+      // 2. Make the payment on our server (the amount comes from the database).
+      let made;
+      try { made = await payApi({action: 'stripe-create', kind: o.kind, id: o.id}); } catch (e) { flash(e.message); return false; }
+      // 3. Charge it.
+      const {error, paymentIntent} = await stripe.confirmPayment({elements, clientSecret: made.clientSecret, redirect: 'if_required', confirmParams: {return_url: `${location.origin}/#home`}});
       if (error) { flash(error.message || 'The payment did not go through.'); return false; }
-      if (paymentIntent?.status === 'succeeded' || paymentIntent?.status === 'processing') await stripeDone(id, o);
+      if (paymentIntent?.status === 'succeeded' || paymentIntent?.status === 'processing') await stripeDone(made.id, o);
       return true;
     };
     ST.confirm = confirm;

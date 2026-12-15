@@ -166,6 +166,14 @@ Every open group gift has an **Invite friends** button. Pick (or search) your fr
 circles; they get a notification and can add money, even if they don't know the birthday person. The
 birthday person never sees it until it's sent. Run `supabase/pot-invites.sql` once to turn it on.
 
+### Open to everyone, or invite only
+
+Run `supabase/pot-open.sql` once (after `pot-invites.sql`). When someone starts a group gift they choose:
+**Open to everyone** (all of the birthday person's friends, plus anyone invited) or **Invite only**
+(only the people they invite, plus anyone who already added money). The person who started it can
+switch it while it's open. Either way, a group gift is one gift and one card for the birthday person,
+however many people add money.
+
 ## Birthdays are locked
 A birthday can be fixed for 24 hours after it's first saved, then it's locked, so nobody can move it
 around to get more gifts. Run `supabase/birthday-lock.sql` once. To fix one for someone, change it in the

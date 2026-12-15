@@ -124,9 +124,11 @@ async function load() {
   const [pt, ch] = await Promise.all([sb.from('pots').select('*'), sb.from('chips').select('*')]);
   S.potsOff = !!(pt.error || ch.error);
   if (!S.potsOff) {
-    S.pots = Object.fromEntries(pt.data.map(r => [r.id, {id: r.id, to: r.to_user, by: r.created_by, spot: r.spot, goal: r.goal, note: r.note, gift: r.gift, at: Date.parse(r.created_at)}]));
+    S.pots = Object.fromEntries(pt.data.map(r => [r.id, {id: r.id, to: r.to_user, by: r.created_by, spot: r.spot, goal: r.goal, note: r.note, gift: r.gift, open: r.open_to || 'friends', at: Date.parse(r.created_at)}]));
     S.chips = Object.fromEntries(ch.data.map(r => [r.pot + '_' + r.user_id, {pot: r.pot, uid: r.user_id, amount: r.amount, note: r.note, paid: !!r.paid_at, at: Date.parse(r.created_at)}]));
   }
+  // Group gifts can be open to everyone or invite only (supabase/pot-open.sql).
+  S.potOpenOn = !S.potsOff && !(await sb.from('pots').select('open_to').limit(1)).error;
   const iv = S.potsOff ? {error: true} : await sb.from('pot_invites').select('pot,user_id,invited_by');
   S.invitesOn = !iv.error;
   S.invites = {};
@@ -550,7 +552,8 @@ function vPot(p) {
       <div style="position:relative;width:84px;height:84px;flex:none;border-radius:16px;overflow:hidden;background:linear-gradient(135deg,#e8f0fe,#e8f0fe);display:grid;place-items:center">${img ? `<img src="${esc(img)}" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" onerror="this.remove()">` : ''}${giftIcon(34, '#2563eb')}</div>
       <div style="flex:1;min-width:0"><b style="display:block;font:700 18px/1.25 'Bricolage Grotesque',sans-serif;color:var(--ink)">${esc(first(p.to))}'s Birthday Gift</b>
         <span style="display:block;font-size:15px;margin-top:4px">${esc(p.spot?.name || 'A local spot')}${p.spot?.type ? ` · <span class="mute">${esc(p.spot.type)}</span>` : ''}</span>
-        <span class="mute" style="display:block;font-size:13px;margin-top:2px">${n} ${n === 1 ? 'friend' : 'friends'} added money${left ? ' · ' + left : ''}</span></div></div>
+        <span class="mute" style="display:block;font-size:13px;margin-top:2px">${n} ${n === 1 ? 'friend' : 'friends'} added money${left ? ' · ' + left : ''}</span>
+        ${S.potOpenOn && !p.gift ? `<span style="display:flex;align-items:center;gap:6px;font-size:12px;margin-top:6px;flex-wrap:wrap"><span class="chip" style="font-size:12px;padding:2px 9px;${p.open === 'invited' ? 'background:#fff7e6;color:#92400e' : 'background:#e8f0fe;color:#1d4ed8'}">${p.open === 'invited' ? '🔒 Invite only' : 'Open to everyone'}</span>${p.by === S.uid ? `<button type="button" data-act="potopen" data-id="${esc(p.id)}" style="all:unset;cursor:pointer;color:var(--vio);font-weight:600">Change</button>` : ''}</span>` : ''}</div></div>
     <div class="row" style="align-items:baseline;gap:8px"><b style="font:700 30px/1 'Bricolage Grotesque',sans-serif;color:#15803d">$${total}</b><span class="mute" style="font-size:14px">added so far</span></div>
     ${n ? `<div class="stack" style="gap:10px">${top.map(c => line(c.uid === S.uid ? 'You added' : `${esc(first(c.uid))} added`, c.amount, c.at)).join('')}${rest.length ? line(`${rest.length} others added`, rest.reduce((a, c) => a + c.amount, 0)) : ''}</div>` : ''}
     ${S.payOn && cs.some(c => c.paid) ? `<p class="mute" style="margin:-4px 0 0;font-size:13px">$${cs.filter(c => c.paid).reduce((a, c) => a + c.amount, 0)} paid so far</p>` : ''}
@@ -1014,12 +1017,14 @@ function vInvite(c) {
     ${open ? `<button class="btn" id="invgo" disabled>Send invites</button>` : list.length ? `<p class="mute" style="margin:0">Everyone you know is already in.</p>` : `<a class="btn line" href="#circle" style="display:grid;place-items:center;text-decoration:none">Find friends</a>`}</form></div>`;
 }
 function groupPick(c) {
-  const them = c.to ? first(c.to) : 'They';
+  const them = c.to ? first(c.to) : 'They', their = them === 'They' ? 'their' : them + "'s";
   if (!S.invitesOn) return `<p class="mute" style="margin:0">${esc(them === 'They' ? 'Their' : them + "'s")} friends see it on their Home screen and can add money. ${esc(them)} won't see it until you send it.</p>`;
-  const list = myPeople(c.to);
-  return `<div class="stack" style="gap:8px"><label style="margin:0">Invite friends to add money</label>
+  const list = myPeople(c.to), open = c.open || 'friends';
+  const opt = (v, title, sub) => `<label style="flex:1;display:flex;gap:8px;align-items:flex-start;padding:10px 12px;border:1.5px solid var(--line);border-radius:14px;cursor:pointer;font-weight:400;margin:0" class="openopt"><input type="radio" name="open" value="${v}"${open === v ? ' checked' : ''} data-act="openpick" style="width:18px;height:18px;flex:none;margin:2px 0 0;padding:0;accent-color:var(--vio)"><span><b style="display:block;font-weight:600;font-size:14px">${title}</b><span class="mute" style="font-size:12px;line-height:1.35">${sub}</span></span></label>`;
+  return `<div class="stack" style="gap:8px">${S.potOpenOn ? `<label style="margin:0">Who can see it and add money?</label><div class="row" style="gap:8px;align-items:stretch">${opt('friends', 'Open to everyone', `All of ${esc(their)} friends, plus anyone you invite`)}${opt('invited', 'Invite only', 'Only the friends you invite')}</div>` : ''}
+    <label style="margin:${S.potOpenOn ? '6px' : '0'} 0 0">Invite friends to add money</label>
     ${list.length ? pickList(list, c.invite, '34vh') : `<p class="mute" style="margin:0">Add friends first, then you can invite them. You can also invite people later.</p>`}
-    <p class="mute" style="margin:0;font-size:13px">The people you pick get an invite.${c.to ? ` ${esc(them)}'s other friends on Givelo can see it too.` : ''} ${esc(them)} won't see it until you send it.</p></div>`;
+    <p class="mute" style="margin:0;font-size:13px">The people you pick get an invite. ${esc(them)} won't see it until you send it.</p></div>`;
 }
 function vSheet() {
   const c = S.compose; if (!c) return '';
@@ -1210,6 +1215,15 @@ document.addEventListener('click', async e => {
   if (a === 'unchip') { if (await act(sb.from('chips').delete().eq('pot', id).eq('user_id', S.uid), 'Your money was taken back.')) { S.compose = null; render(); } }
   if (a === 'sendpot') { const p = S.pots[id], n = chipsOf(id).length, total = potTotal(id); if (p && await act(sb.rpc('send_pot', {p: id}))) pushNow(), flash(`Sent! ${first(p.to)} gets $${total} to spend at ${p.spot?.name || 'a local spot'}, from ${n} ${n === 1 ? 'person' : 'people'}.`); }
   if (a === 'potinvite') { S.compose = {mode: 'invite', pot: id}; render(); return; }
+  if (a === 'openpick') { if (S.compose) S.compose.open = t.value; return; }
+  if (a === 'potopen') {
+    const p = S.pots[id]; if (!p) return;
+    const next = p.open === 'invited' ? 'friends' : 'invited';
+    if (!confirm(next === 'invited' ? `Make this invite only? Only you, people you invite, and people who already added money will see it.` : `Open this to all of ${first(p.to)}'s friends? They'll see it and can add money.`)) return;
+    const r = await sb.rpc('set_pot_open', {p: id, mode: next});
+    if (r.error) { flash('Could not change it. Try again.'); return; }
+    flash(next === 'invited' ? 'Now invite only.' : `Now open to all of ${first(p.to)}'s friends.`); await load(); return;
+  }
   if (a === 'cancelpot') { const p = S.pots[id]; if (p && confirm(`Cancel the group gift for ${first(p.to)}? Everyone's parts are removed.`)) await act(sb.from('pots').delete().eq('id', id), 'Group gift canceled.'); }
   if (a === 'stype') {
     const zi = document.querySelector('form[data-form=search] [name=zip]'); if (zi) S.zip = zi.value.trim();
@@ -1333,7 +1347,8 @@ document.addEventListener('submit', async e => {
       const amount = Math.round(+f.amount.value), goal = 2000; // no goal: the database still wants a number, so use the most allowed
       if (!(amount >= 1 && amount <= 500)) { flash('Choose an amount from $1 to $500.'); return; }
       const id = uuid();
-      if (!await act(sb.from('pots').insert({id, to_user: to, created_by: S.uid, spot: c.spot, goal, note: f.note.value.trim()}))) return;
+      const openTo = S.potOpenOn && f.elements.open?.value === 'invited' ? 'invited' : 'friends';
+      if (!await act(sb.from('pots').insert({id, to_user: to, created_by: S.uid, spot: c.spot, goal, note: f.note.value.trim(), ...(S.potOpenOn ? {open_to: openTo} : {})}))) return;
       if (!await act(sb.from('chips').insert({pot: id, user_id: S.uid, amount}))) return;
       const n = nextB(S.profiles[to]?.birthday);
       if (n && n.days <= 30 && !S.claims[to + '_' + n.year]) await act(sb.from('claims').insert({target: to, year: n.year, by_user: S.uid}));

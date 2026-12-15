@@ -180,6 +180,11 @@ Run `supabase/circle-invites.sql` once. In a circle, **Invite friends** lists yo
 you pick get a notification and a card on Home with **Join** or **No thanks** (joining shares their
 birthday with the circle, so they say yes first). The invite code is still there for people not on Givelo.
 
+## Circle chat, group photo and name
+Run `supabase/circle-chat.sql` once. Each circle gets a group chat (only people in the circle can read
+or post; you can delete your own messages) and, like a group text, a photo and name that anyone in the
+circle can change: tap the circle's picture. New messages show up live, with a red count on the circle.
+
 ## Birthdays are locked
 A birthday can be fixed for 24 hours after it's first saved, then it's locked, so nobody can move it
 around to get more gifts. Run `supabase/birthday-lock.sql` once. To fix one for someone, change it in the

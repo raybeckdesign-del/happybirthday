@@ -134,6 +134,12 @@ async function load() {
   // Circle invites from friends (supabase/circle-invites.sql).
   const civ = await sb.from('circle_invites').select('*');
   S.circleInvOn = !civ.error; S.circleInvites = civ.error ? [] : civ.data || [];
+  // Circle chat, group photo and name (supabase/circle-chat.sql).
+  const cm = await sb.from('circle_messages').select('*').order('id', {ascending: false}).limit(400);
+  S.chatOn = !cm.error;
+  S.msgs = {};
+  if (S.chatOn) for (const r of [...(cm.data || [])].reverse()) (S.msgs[r.circle] ||= []).push(r);
+  if (S.chatOn) { const cp = await sb.from('circles').select('id,photo'); for (const r of cp.data || []) if (S.circles[r.id]) S.circles[r.id].photo = r.photo; }
   S.invites = {};
   if (S.invitesOn) for (const r of iv.data || []) (S.invites[r.pot] ||= {})[r.user_id] = r.invited_by;
   S.areaOn = !(await sb.from('profiles').select('area').limit(1)).error;
@@ -166,6 +172,7 @@ async function load() {
   if (!potCh && !(S.potsOff && S.friendsOff && !S.notesOn)) {
     potCh = sb.channel('hb-more');
     for (const table of [...(S.potsOff ? [] : ['pots', 'chips']), ...(S.friendsOff ? [] : ['friendships']), ...(S.cardsOn ? ['gift_cards'] : []), ...(S.balOn ? ['balances', 'card_auths', 'wallet_cards'] : [])]) potCh.on('postgres_changes', {event: '*', schema: 'public', table}, soon);
+    if (S.chatOn) potCh.on('postgres_changes', {event: 'INSERT', schema: 'public', table: 'circle_messages'}, p => gotMsg(p.new)).on('postgres_changes', {event: 'DELETE', schema: 'public', table: 'circle_messages'}, p => { const id = p.old?.id; if (!id) return; for (const k in S.msgs) S.msgs[k] = S.msgs[k].filter(m => m.id !== id); render(); });
     if (S.notesOn) potCh.on('postgres_changes', {event: 'INSERT', schema: 'public', table: 'notifications'}, p => { if (p.new?.user_id === S.uid && !S.notes.some(n => n.id === p.new.id)) { S.notes = [p.new, ...S.notes]; flash(noteText(p.new)); render(); if (p.new.kind === 'invited' || p.new.kind === 'circle') soon(); } });
     potCh.subscribe();
   }
@@ -517,21 +524,88 @@ function vFind() {
   ${link ? `<div class="row" style="border:1.5px dashed #d1d5db;border-radius:18px;padding:14px 16px"><div style="flex:1"><p style="margin:0;font-weight:600;font-size:14px">You're @${esc(me.username)}</p><p class="mute" style="margin:2px 0 0;font-size:12px">Text your add-me link to anyone. One tap and you're friends.</p></div><button class="btn dark s" data-act="copyadd">Copy link</button></div>`
     : `<a href="#me" class="mute" style="font-size:13px">Pick a username so friends can find you</a>`}</div>`;
 }
+/* ---------- circle chat, group photo and name ---------- */
+const circlePic = c => c?.photo && S.photoBase && c.photo.startsWith(S.photoBase) ? c.photo : '';
+const circleIni = n => (String(n || '').trim().split(/\s+/).slice(0, 2).map(w => [...w][0] || '').join('') || '?').toUpperCase();
+const circleAv = (c, size) => `<span aria-hidden="true" style="width:${size}px;height:${size}px;flex:none;border-radius:${Math.round(size * .32)}px;overflow:hidden;background:${tint(c.id)};color:var(--ink);display:grid;place-items:center;font:700 ${Math.round(size * .38)}px/1 'Bricolage Grotesque',sans-serif">${circlePic(c) ? `<img src="${esc(circlePic(c))}" alt="" style="width:100%;height:100%;object-fit:cover;display:block">` : esc(circleIni(c.name))}</span>`;
+const seenKey = id => 'hb-seen-' + id;
+const chatUnread = id => { const seen = +(store(seenKey(id)) || 0); return (S.msgs?.[id] || []).filter(m => m.id > seen && m.user_id !== S.uid).length; };
+const clock = t => new Date(t).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
+function chatWhen(t) {
+  const d = new Date(t), today = new Date(), y = new Date(Date.now() - 864e5);
+  const day = d.toDateString() === today.toDateString() ? 'Today' : d.toDateString() === y.toDateString() ? 'Yesterday' : d.toLocaleDateString([], {weekday: 'short', month: 'short', day: 'numeric'});
+  return `${day} ${clock(t)}`;
+}
+function gotMsg(m) {
+  if (!m?.circle || !S.msgs) return;
+  const list = S.msgs[m.circle] ||= [];
+  if (list.some(x => x.id === m.id)) return;
+  list.push(m); list.sort((a, b) => a.id - b.id);
+  const here = S.tab === 'circle' && S.circle === m.circle && !S.open;
+  if (!here && m.user_id !== S.uid && S.circles[m.circle]) flash(`${first(m.user_id)} in ${S.circles[m.circle].name}: ${m.body.length > 60 ? m.body.slice(0, 57) + '…' : m.body}`);
+  render();
+}
+function chatBox(c) {
+  const ms = S.msgs[c.id] || [];
+  if (ms.length) store(seenKey(c.id), String(ms[ms.length - 1].id));
+  let prev = null, out = '';
+  for (const m of ms) {
+    const mine = m.user_id === S.uid, gap = !prev || Date.parse(m.created_at) - Date.parse(prev.created_at) > 36e5 || new Date(prev.created_at).toDateString() !== new Date(m.created_at).toDateString();
+    const showName = !mine && (gap || prev.user_id !== m.user_id), sel = S.msgSel === m.id;
+    if (gap) out += `<p class="mute" style="margin:8px 0 2px;text-align:center;font-size:11px">${esc(chatWhen(m.created_at))}</p>`;
+    const bubble = 'max-width:78%;border-radius:18px;padding:8px 12px;font-size:15px;line-height:1.35;white-space:pre-wrap;overflow-wrap:anywhere;';
+    out += mine
+      ? `<div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px;margin-top:${!prev || prev.user_id !== m.user_id ? 6 : 0}px"><button type="button" data-act="msgsel" data-id="${m.id}" aria-label="Your message, sent ${esc(clock(m.created_at))}" style="all:unset;cursor:pointer;${bubble}border-bottom-right-radius:5px;background:var(--vio);color:#fff">${esc(m.body)}</button>${sel ? `<span style="font-size:12px" class="mute">${esc(clock(m.created_at))} · <button type="button" data-act="msgdel" data-id="${m.id}" style="all:unset;cursor:pointer;color:#b91c1c;font-weight:600">Delete</button></span>` : ''}</div>`
+      : `<div style="display:flex;gap:8px;align-items:flex-end;margin-top:${showName ? 6 : 0}px">${showName ? av(m.user_id, 28) : '<span style="width:28px;flex:none"></span>'}<div style="display:flex;flex-direction:column;max-width:78%;min-width:0">${showName ? `<span class="mute" style="font-size:11px;margin:0 0 2px 6px">${esc(nm(m.user_id).split(' ')[0] || 'Someone')}</span>` : ''}<div title="${esc(clock(m.created_at))}" style="${bubble}max-width:none;border-bottom-left-radius:5px;background:#f1f2f4;color:var(--ink)">${esc(m.body)}</div></div></div>`;
+    prev = m;
+  }
+  return `<div class="card stack" style="gap:10px;padding:14px;background:#fff;border:1px solid var(--line)">
+    <div class="row" style="gap:8px"><b style="flex:1;font:700 17px/1.2 'Bricolage Grotesque',sans-serif">Group chat</b><span class="mute" style="font-size:12px">Only people in ${esc(c.name)} see this</span></div>
+    <div id="chatlog" data-c="${esc(c.id)}" style="display:flex;flex-direction:column;gap:3px;max-height:420px;overflow-y:auto;overscroll-behavior:contain;padding:2px">${out || '<p class="mute" style="margin:18px 0;text-align:center;font-size:14px">No messages yet. Say hi 👋</p>'}</div>
+    <form class="row" data-form="chat" style="gap:8px"><input type="hidden" name="circle" value="${esc(c.id)}"><input id="chatin" name="body" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="Message ${esc(c.name)}" aria-label="Message ${esc(c.name)}" style="flex:1;min-width:0;border-radius:999px"><button class="btn s">Send</button></form>
+  </div>`;
+}
+function circleHead(c, mem, soonN) {
+  const edit = S.circleEdit === c.id;
+  return `<div class="row" style="gap:14px">${S.chatOn ? `<button type="button" data-act="circleedit" data-id="${esc(c.id)}" aria-label="Change the group photo or name" style="all:unset;cursor:pointer;position:relative">${circleAv(c, 64)}<span aria-hidden="true" style="position:absolute;right:-4px;bottom:-4px;width:24px;height:24px;border-radius:50%;background:var(--vio);color:#fff;display:grid;place-items:center;border:2px solid #fff"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span></button>` : circleAv(c, 64)}
+    <div style="flex:1;min-width:0"><b style="display:block;font:700 22px/1.2 'Bricolage Grotesque',sans-serif;overflow-wrap:anywhere">${esc(c.name)}</b><span class="mute" style="font-size:13px">${mem.length} ${mem.length === 1 ? 'person' : 'people'} · ${soonN} ${soonN === 1 ? 'birthday' : 'birthdays'} in the next month</span></div></div>
+  ${edit ? `<form class="card stack" data-form="circleedit" style="gap:10px;background:#f9fafb"><input type="hidden" name="circle" value="${esc(c.id)}">
+    <div><label for="cen">Group name</label><input id="cen" name="name" required maxlength="32" value="${esc(c.name)}" placeholder="The Fun Bunch 🍕"></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><label for="cphoto" class="btn line s" style="border-color:#d1d5db;color:var(--ink);cursor:pointer;display:inline-grid;place-items:center">${circlePic(c) ? 'Change group photo' : 'Add a group photo'}</label><input id="cphoto" data-id="${esc(c.id)}" type="file" accept="image/*" hidden>${circlePic(c) ? `<button type="button" class="btn ghost s" data-act="cnophoto" data-id="${esc(c.id)}">Remove photo</button>` : ''}</div>
+    <p class="mute" style="margin:0;font-size:12px">Like a group text: anyone in the circle can change the name and photo, and everyone sees it.</p>
+    <div class="row" style="gap:8px"><button class="btn s">Save name</button><button type="button" class="btn ghost s" data-act="circleedit" data-id="${esc(c.id)}">Done</button></div></form>` : ''}`;
+}
+async function uploadCirclePhoto(cid, file) {
+  const c = S.circles[cid]; if (!c || !file) return;
+  if (!/^image\//.test(file.type)) { flash('Choose a photo.'); return; }
+  flash('Uploading the group photo…');
+  let blob;
+  try { blob = await squarePhoto(file); } catch (_) { flash('That photo could not be opened. Try a JPG or PNG.'); return; }
+  const path = `${S.uid}/circle-${Date.now()}.jpg`, old = c.photo;
+  const up = await sb.storage.from('avatars').upload(path, blob, {contentType: 'image/jpeg', upsert: false});
+  if (up.error) { console.error(up.error); flash('The photo did not upload. Please try again.'); return; }
+  const url = sb.storage.from('avatars').getPublicUrl(path).data.publicUrl;
+  const r = await sb.rpc('update_circle', {c: cid, new_name: c.name, new_photo: url});
+  if (r.error) { console.error(r.error); flash('The photo did not save. Please try again.'); removePhotoFile(url); return; }
+  if (old && old.startsWith(S.photoBase + S.uid + '/')) removePhotoFile(old);
+  c.photo = url; flash('New group photo!'); await load();
+}
 function vCircle() {
   const mine = myCircles(), fids = friendIds(), tabs = [...(fids.length ? ['friends'] : []), ...mine];
   if (!S.circle || !tabs.includes(S.circle)) S.circle = tabs[0] || null;
   let h = `<div class="stack">${header()}<h1>Friends &amp; circles</h1>${vFind()}`;
   if (tabs.length) {
     const ps = people(S.circle), soonN = ps.filter(p => p.n.days <= 31).length;
-    h += `<div class="pills">${tabs.map(id => `<button class="pill" aria-pressed="${id === S.circle}" data-act="circle" data-id="${esc(id)}">${id === 'friends' ? `Friends · ${fids.length}` : esc(S.circles[id].name)}</button>`).join('')}</div>`;
+    h += `<div class="pills">${tabs.map(id => `<button class="pill" aria-pressed="${id === S.circle}" data-act="circle" data-id="${esc(id)}">${id === 'friends' ? `Friends · ${fids.length}` : `<span style="display:inline-flex;align-items:center;gap:7px">${S.chatOn && circlePic(S.circles[id]) ? `<img src="${esc(circlePic(S.circles[id]))}" alt="" style="width:22px;height:22px;border-radius:7px;object-fit:cover;margin-left:-6px">` : ''}${esc(S.circles[id].name)}${S.chatOn && id !== S.circle && chatUnread(id) ? `<span style="min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;background:#ef4444;color:#fff;font-size:11px;line-height:18px;text-align:center" aria-label="${chatUnread(id)} new messages">${chatUnread(id)}</span>` : ''}</span>`}</button>`).join('')}</div>`;
     if (S.circle === 'friends') {
       h += `<p class="mute" style="margin:0;font-size:14px">${fids.length} ${fids.length === 1 ? 'friend' : 'friends'} · ${soonN} ${soonN === 1 ? 'birthday' : 'birthdays'} in the next month</p>
       ${ps.length ? `<div class="list">${ps.map(rowP).join('')}</div>` : ''}
       <details><summary>Remove a friend</summary><div class="list">${fids.map(u => `<div class="row"><span style="flex:1">${esc(nm(u))}</span><button class="btn ghost s" data-act="unfriend" data-id="${esc(u)}">Remove</button></div>`).join('')}</div></details>`;
     } else {
       const c = S.circles[S.circle], mem = Object.values(S.members).filter(m => m.circle === S.circle);
-      h += `<p class="mute" style="margin:0;font-size:14px">${esc(c.name)} circle · ${mem.length} ${mem.length === 1 ? 'person' : 'people'} · ${soonN} ${soonN === 1 ? 'birthday' : 'birthdays'} in the next month</p>
+      h += `${circleHead(c, mem, soonN)}
       ${ps.length ? `<div class="list">${ps.map(rowP).join('')}</div>` : `<p class="mute" style="margin:0;font-size:14px">Nobody else is here yet. Invite people below.</p>`}
+      ${S.chatOn ? chatBox(c) : ''}
       <div class="stack" style="gap:10px;border:1.5px dashed #d1d5db;border-radius:18px;padding:14px 16px"><div><p style="margin:0;font-weight:600;font-size:14px">Grow the circle</p><p class="mute" style="margin:2px 0 0;font-size:12px">${S.circleInvOn ? 'Invite friends who are on Givelo. For anyone else, send' : 'Send'} the invite code <b style="letter-spacing:.08em;color:var(--ink)">${esc(c.code)}</b> by text.</p></div><div class="row" style="gap:8px">${S.circleInvOn ? `<button class="btn s" data-act="circleinvite" data-id="${esc(c.id)}">Invite friends</button>` : ''}<button class="btn dark s" data-act="copy" data-id="${esc(c.code)}">${S.circleInvOn ? 'Copy invite link' : 'Invite'}</button></div>${(() => { const pend = (S.circleInvites || []).filter(i => i.circle === c.id && i.user_id !== S.uid); return pend.length ? `<p class="mute" style="margin:0;font-size:12px">Invited, waiting: ${esc(names(pend.map(i => i.user_id)))}</p>` : ''; })()}</div>
 
       ${c.created_by === S.uid ? `<button class="btn ghost s" style="align-self:flex-start;color:#b91c1c" data-act="delcircle" data-id="${esc(c.id)}">Delete this circle</button>` : `<button class="btn ghost s" style="align-self:flex-start" data-act="leavecircle" data-id="${esc(c.id)}">Leave this circle</button>`}`;
@@ -1104,8 +1178,10 @@ function render() {
   if (S.areaOn && !areaOk(String(me.area || '').trim())) { v.innerHTML = vNeedArea(); keepTyped(v, typed); return; }
   $('nav').hidden = false;
   const g = S.open && S.gifts[S.open];
+  const cl = $('#chatlog'), stick = !cl || cl.scrollHeight - cl.scrollTop - cl.clientHeight < 80, clTop = cl?.scrollTop, clFor = cl?.dataset.c;
   v.innerHTML = g ? vGift(g) : S.tab === 'circle' ? vCircle() : S.tab === 'shop' ? vShop() : S.tab === 'me' ? vMe() : S.tab === 'wallet' ? vWallet() : S.tab === 'history' ? vHistory() : S.tab === 'notes' ? vNotes() : S.tab === 'party' ? vParty() : vHome();
   keepTyped(v, typed);
+  const nl = $('#chatlog'); if (nl) nl.scrollTop = stick || clFor !== nl.dataset.c ? nl.scrollHeight : clTop;
   $('#sheet').innerHTML = vSheet();
 }
 function keepTyped(v, typed) {
@@ -1205,6 +1281,7 @@ document.addEventListener('change', e => {
   if (e.target.name === 'who' && S.compose && S.compose.mode !== 'invite') { const set = S.compose.invite ||= new Set(); if (e.target.checked) set.add(e.target.value); else set.delete(e.target.value); const b = $('.sheet form[data-form=gift] button.btn:not([type=button])'); if (b) b.textContent = set.size ? `Start group gift · invite ${set.size}` : 'Start group gift'; return; }
   if (e.target.name === 'who') { const n = document.querySelectorAll('#invlist input[name=who]:checked').length, b = $('#invgo'); if (b) { b.disabled = !n; b.textContent = n ? `Send ${n} ${n === 1 ? 'invite' : 'invites'}` : 'Send invites'; } return; }
   if (e.target.id === 'photo') { uploadPhoto(e.target.files[0]); e.target.value = ''; }
+  if (e.target.id === 'cphoto') { uploadCirclePhoto(e.target.dataset.id, e.target.files[0]); e.target.value = ''; }
   if (e.target.id === 'gt' && S.compose) { keep(); render(); }
 });
 const go = tab => { S.open = null; if (location.hash === '#' + tab) { S.tab = tab; render(); } else location.hash = tab; };
@@ -1259,6 +1336,22 @@ document.addEventListener('click', async e => {
   if (a === 'chip') { const me = S.chips[id + '_' + S.uid]; S.compose = {mode: 'chip', pot: id, amount: me?.amount || 20, note: me?.note || ''}; render(); }
   if (a === 'unchip') { if (await act(sb.from('chips').delete().eq('pot', id).eq('user_id', S.uid), 'Your money was taken back.')) { S.compose = null; render(); } }
   if (a === 'sendpot') { const p = S.pots[id], n = chipsOf(id).length, total = potTotal(id); if (p && await act(sb.rpc('send_pot', {p: id}))) pushNow(), flash(`Sent! ${first(p.to)} gets $${total} to spend at ${p.spot?.name || 'a local spot'}, from ${n} ${n === 1 ? 'person' : 'people'}.`); }
+  if (a === 'circleedit') { S.circleEdit = S.circleEdit === id ? null : id; render(); if (S.circleEdit) setTimeout(() => $('#cen')?.focus(), 50); return; }
+  if (a === 'msgsel') { S.msgSel = S.msgSel === +id ? null : +id; render(); return; }
+  if (a === 'msgdel') {
+    if (!confirm('Delete this message for everyone?')) return;
+    const r = await sb.from('circle_messages').delete().eq('id', +id);
+    if (r.error) { console.error(r.error); flash('Could not delete it. Please try again.'); return; }
+    for (const k in S.msgs) S.msgs[k] = S.msgs[k].filter(m => m.id !== +id);
+    S.msgSel = null; render(); return;
+  }
+  if (a === 'cnophoto') {
+    const c = S.circles[id]; if (!c) return;
+    const r = await sb.rpc('update_circle', {c: id, new_name: c.name, new_photo: null});
+    if (r.error) { console.error(r.error); flash('Could not remove it. Please try again.'); return; }
+    if (c.photo && c.photo.startsWith(S.photoBase + S.uid + '/')) removePhotoFile(c.photo);
+    c.photo = null; flash('Group photo removed.'); await load(); return;
+  }
   if (a === 'circleinvite') { S.compose = {mode: 'invite', circle: id}; render(); return; }
   if (a === 'cjoin' || a === 'cno') {
     t.disabled = true; const i = (S.circleInvites || []).find(x => x.circle === id && x.user_id === S.uid);
@@ -1390,6 +1483,21 @@ document.addEventListener('submit', async e => {
       const name = f.elements.name.value.trim();
       const r = await act(sb.rpc('create_circle', {circle_name: name}));
       if (r) { S.circle = r.data; S.circleAct = ''; flash(`${name} is ready. Tap Invite to bring people in.`); }
+    }
+    if (kind === 'chat') {
+      const body = f.body.value.trim(), cid = f.circle.value;
+      if (!body) return;
+      const r = await sb.from('circle_messages').insert({circle: cid, body: body.slice(0, 500)}).select().single();
+      if (r.error) { console.error(r.error); flash('That message did not send. Please try again.'); return; }
+      f.body.value = ''; delete f.body.dataset.dirty; gotMsg(r.data); setTimeout(() => $('#chatin')?.focus(), 0);
+    }
+    if (kind === 'circleedit') {
+      const cid = f.circle.value, c = S.circles[cid], name = f.elements.name.value.trim();
+      if (!c) return;
+      if (!name) { flash('Give the group a name.'); return; }
+      const r = await sb.rpc('update_circle', {c: cid, new_name: name, new_photo: c.photo || null});
+      if (r.error) { console.error(r.error); flash('Could not save the name. Please try again.'); return; }
+      c.name = name; S.circleEdit = null; flash(`Renamed to ${name}.`); await load();
     }
     if (kind === 'find') { S.findQ = f.q.value.trim(); await findPeople(); }
     if (kind === 'join') { const before = myCircles().length; await joinCode(f.code.value.trim().toUpperCase()); if (myCircles().length > before) S.circleAct = ''; }

@@ -38,5 +38,10 @@ export default async function handler(req, res) {
     out.v2account.push({ q, http: r.status, error: j.error?.message, configuration: j.configuration && Object.fromEntries(Object.entries(j.configuration).map(([k, c]) => [k, c && { applied: c.applied, capabilities: c.capabilities }])), requirements: j.requirements, applied_configurations: j.applied_configurations });
     if (r.status === 200) break;
   }
+  const wh = await get('v1/webhook_endpoints?limit=10');
+  out.webhooks = wh.status === 200 ? (wh.j.data || []).map(w => pick(w, ['url', 'status', 'enabled_events', 'api_version'])) : { http: wh.status, error: wh.j?.error?.message };
+  // pending_webhooks > 0 on an older event means Stripe couldn't deliver it to the app.
+  const ev = await get('v1/events?type=payment_intent.succeeded&limit=5');
+  out.recentPayments = ev.status === 200 ? (ev.j.data || []).map(e => ({ at: new Date(e.created * 1000).toISOString(), notDelivered: e.pending_webhooks })) : { http: ev.status, error: ev.j?.error?.message };
   res.status(200).json(out);
 }

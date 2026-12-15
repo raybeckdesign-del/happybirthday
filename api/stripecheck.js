@@ -29,5 +29,14 @@ export default async function handler(req, res) {
     out.v2.push({ version: v, http: r.status, error: r.j?.error?.message, data: r.j?.data });
     if (r.status === 200) break;
   }
+  const V = { 'Stripe-Version': '2026-09-30.preview' };
+  const id = acct.j?.id;
+  out.v2account = [];
+  if (id) for (const q of ['include=configuration.storer&include=configuration.card_creator&include=configuration.merchant&include=requirements&include=identity&include=defaults', 'include=requirements', '']) {
+    const r = await get(`v2/core/accounts/${id}${q ? '?' + q : ''}`, V);
+    const j = r.j || {};
+    out.v2account.push({ q, http: r.status, error: j.error?.message, configuration: j.configuration && Object.fromEntries(Object.entries(j.configuration).map(([k, c]) => [k, c && { applied: c.applied, capabilities: c.capabilities }])), requirements: j.requirements, applied_configurations: j.applied_configurations });
+    if (r.status === 200) break;
+  }
   res.status(200).json(out);
 }

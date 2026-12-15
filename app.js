@@ -803,6 +803,9 @@ async function startStripe(o) {
     const elements = stripe.elements({clientSecret, appearance: {theme: 'stripe', variables: {colorPrimary: '#2563eb', borderRadius: '12px', fontFamily: 'Inter, system-ui, sans-serif'}}, fonts: [{cssSrc: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap'}]});
     ST = {stripe, elements, clientSecret, id, o, card: null};
     const confirm = async () => {
+      // Stripe needs the form checked first, right when Pay is tapped.
+      const sub = await elements.submit();
+      if (sub.error) { flash(sub.error.message || 'Check your card details.'); return false; }
       const {error, paymentIntent} = await stripe.confirmPayment({elements, clientSecret, redirect: 'if_required', confirmParams: {return_url: `${location.origin}/#home`}});
       if (error) { flash(error.message || 'The payment did not go through.'); return false; }
       if (paymentIntent?.status === 'succeeded' || paymentIntent?.status === 'processing') await stripeDone(id, o);

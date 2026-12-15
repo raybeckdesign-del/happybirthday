@@ -135,7 +135,7 @@ async function load() {
   S.photoOn = !(await sb.from('profiles').select('avatar').limit(1)).error;
   S.favsOn = !(await sb.from('profiles').select('favorites').limit(1)).error;
   S.bdayLockOn = !(await sb.from('profiles').select('birthday_set_at').limit(1)).error;
-  S.payOn = !!S.pp && !(await sb.from('gifts').select('paid_at').limit(1)).error;
+  S.payOn = !!(S.pp || S.sp) && !(await sb.from('gifts').select('paid_at').limit(1)).error;
   S.schedOn = !(await sb.from('gifts').select('deliver_at').limit(1)).error;
   const nt = await sb.from('notifications').select('*').order('created_at', {ascending: false}).limit(50);
   S.notesOn = !nt.error;
@@ -774,12 +774,62 @@ function closePay() {
   const pid = S.inviteNext; S.inviteNext = null;
   if (pid && S.invitesOn && S.pots[pid] && !S.compose) { S.compose = {mode: 'invite', pot: pid}; render(); }
 }
+/* ---------- Apple Pay, Google Pay and card, through Stripe ---------- */
+const payWays = () => [S.sp && 'Apple Pay, Google Pay, card', S.pp && 'Venmo, PayPal'].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' or $1');
+const payNote = () => {
+  const live = S.sp ? S.sp.live : S.pp?.live, ways = [S.sp && 'Apple Pay, Google Pay, card', S.pp && 'Venmo, PayPal'].filter(Boolean).join(', ');
+  if (live) return `You pay Givelo with ${ways}.`;
+  return `Practice mode: no real money moves.${S.sp ? ' For a test card use 4242 4242 4242 4242, any future date, any 3 digits.' : ''}${S.pp ? ' For Venmo or PayPal, use a sandbox test account.' : ''}`;
+};
+let stLoad = null, ST = null;
+function loadStripe() {
+  if (window.Stripe) return Promise.resolve();
+  if (!stLoad) stLoad = new Promise((ok, fail) => { const t = document.createElement('script'); t.src = 'https://js.stripe.com/v3/'; t.onload = ok; t.onerror = () => { stLoad = null; fail(new Error('stripe')); }; document.head.appendChild(t); });
+  return stLoad;
+}
+async function stripeDone(pi, o) {
+  const j = await payApi({action: 'stripe-confirm', pi});
+  const how = {apple_pay: ' with Apple Pay', google_pay: ' with Google Pay', card: ' by card'}[j.method] || '';
+  ST = null; closePay(); flash(`Paid ${totalOf(o.amount)}${how}. Thank you!`); await load();
+}
+async function startStripe(o) {
+  ST = null;
+  const note = $('#pp-note');
+  try {
+    await loadStripe();
+    const stripe = ST?.stripe || window.Stripe(S.sp.key);
+    const {clientSecret, id} = await payApi({action: 'stripe-create', kind: o.kind, id: o.id});
+    if (!$('#st-express')) return; // the sheet was closed meanwhile
+    const elements = stripe.elements({clientSecret, appearance: {theme: 'stripe', variables: {colorPrimary: '#2563eb', borderRadius: '12px', fontFamily: 'Inter, system-ui, sans-serif'}}, fonts: [{cssSrc: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap'}]});
+    ST = {stripe, elements, clientSecret, id, o, card: null};
+    const confirm = async () => {
+      const {error, paymentIntent} = await stripe.confirmPayment({elements, clientSecret, redirect: 'if_required', confirmParams: {return_url: `${location.origin}/#home`}});
+      if (error) { flash(error.message || 'The payment did not go through.'); return false; }
+      if (paymentIntent?.status === 'succeeded' || paymentIntent?.status === 'processing') await stripeDone(id, o);
+      return true;
+    };
+    ST.confirm = confirm;
+    const ex = elements.create('expressCheckout', {buttonHeight: 48, buttonType: {applePay: 'plain', googlePay: 'plain'}, buttonTheme: {applePay: 'black', googlePay: 'black'}, paymentMethods: {applePay: 'always', googlePay: 'always', link: 'never', paypal: 'never', amazonPay: 'never'}});
+    ex.on('ready', e => { const any = e.availablePaymentMethods && Object.values(e.availablePaymentMethods).some(Boolean); if (!any) { const x = $('#st-express'); if (x) x.style.display = 'none'; } });
+    ex.on('confirm', async () => { await confirm(); });
+    ex.mount('#st-express');
+  } catch (e) {
+    console.error(e);
+    const x = $('#st-express'); if (x) x.style.display = 'none';
+    const b = $('#st-cardbtn'); if (b) b.style.display = 'none';
+    if (note) note.textContent = (S.pp ? 'Apple Pay and card are not available right now. Use Venmo or PayPal. ' : 'Payments could not load. Check your connection and try again. ') + (e.message && !/stripe/.test(e.message) ? `(${e.message})` : '');
+  }
+}
 async function openPay(o) {
   $('#paysheet').innerHTML = `<div class="sheet" data-act="paybg"><div class="pay stack" role="dialog" aria-modal="true" aria-label="Pay">
     <div class="row" style="justify-content:space-between"><h2 style="font-size:22px">Pay ${totalOf(o.amount)}</h2><button type="button" class="btn ghost s" data-act="paylater">Pay later</button></div>
     <div class="card" style="background:#e8f5ec;color:#166534"><p style="margin:0;font-size:15px;font-weight:600">${esc(o.label)}</p>${feeOf(o.amount) ? `<div style="margin-top:8px;font-size:14px;display:grid;grid-template-columns:1fr auto;gap:2px 12px"><span>Gift</span><span>${usd(o.amount * 100)}</span><span>Service fee</span><span>${usd(feeOf(o.amount))}</span><b style="font-weight:600">Total</b><b style="font-weight:600">${totalOf(o.amount)}</b></div>` : ''}</div>
-    <div id="pp-venmo"></div><div id="pp-paypal"></div><div id="pp-card"></div>
-    <p class="mute" id="pp-note" style="margin:0">${S.pp.live ? 'You pay Givelo through Venmo or PayPal.' : 'Practice mode: use a PayPal sandbox test account. No real money moves.'}</p></div></div>`;
+    ${S.sp ? `<div id="st-express" style="min-height:48px"></div>` : ''}
+    ${S.pp ? `<div id="pp-venmo"></div><div id="pp-paypal"></div>` : ''}
+    ${S.sp ? `<button type="button" class="btn line" data-act="stcard" id="st-cardbtn" style="display:flex;align-items:center;justify-content:center;gap:8px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>Pay with card</button><div id="st-card" class="stack" style="gap:10px;display:none"><div id="st-el"></div><button type="button" class="btn" id="st-pay" data-act="stpay">Pay ${totalOf(o.amount)}</button></div>` : '<div id="pp-card"></div>'}
+    <p class="mute" id="pp-note" style="margin:0">${payNote()}</p></div></div>`;
+  if (S.sp) startStripe(o);
+  if (!S.pp) return;
   let lastErr = '';
   try { await loadPayPal(); } catch (_) { $('#pp-note').textContent = 'Could not load Venmo and PayPal. Check your connection and try again.'; return; }
   const P = window.paypal;
@@ -798,7 +848,7 @@ async function openPay(o) {
   const v = make(P.FUNDING.VENMO);
   if (v.isEligible()) v.render('#pp-venmo'); else $('#pp-venmo').innerHTML = `<p class="mute" style="margin:0;font-size:13px">Venmo appears on phones in the US with the Venmo app. You can use PayPal or a card below.</p>`;
   const pp = make(P.FUNDING.PAYPAL); if (pp.isEligible()) pp.render('#pp-paypal');
-  const cd = make(P.FUNDING.CARD); if (cd.isEligible()) cd.render('#pp-card');
+  if (!S.sp) { const cd = make(P.FUNDING.CARD); if (cd.isEligible()) cd.render('#pp-card'); }
 }
 function vShop() {
   const ps = people(), who = S.shopFor && S.profiles[S.shopFor] ? S.shopFor : '';
@@ -966,7 +1016,7 @@ function vSheet() {
     ${c.group ? groupPick(c) : ''}
     ${whenPick(c)}
     <div><label for="gn">Note</label><textarea id="gn" name="note" maxlength="280" placeholder="Thinking of you!">${esc(c.note || '')}</textarea></div>
-    <p class="mute" style="margin:0">${c.spot?.product && S.cardsOn ? `You'll pay with Venmo or PayPal next.${feeNote()} Then they get a real ${esc(c.spot.name)} gift card.` : S.payOn && kind === 'local' ? `You'll pay with Venmo or PayPal next.${feeNote()}` : 'Early version: no money changes hands yet. This is a promise you make good on.'}</p>
+    <p class="mute" style="margin:0">${c.spot?.product && S.cardsOn ? `You'll pay with ${payWays()} next.${feeNote()} Then they get a real ${esc(c.spot.name)} gift card.` : S.payOn && kind === 'local' ? `You'll pay with ${payWays()} next.${feeNote()}` : 'Early version: no money changes hands yet. This is a promise you make good on.'}</p>
     <button class="btn">${c.chain ? 'Pass it on' : c.group ? (c.invite?.size && S.invitesOn ? `Start group gift · invite ${c.invite.size}` : 'Start group gift') : 'Send'}</button></form></div>`;
 }
 function render() {
@@ -1172,7 +1222,9 @@ document.addEventListener('click', async e => {
   if (a === 'leavecircle') { const c = S.circles[id];
     if (c && confirm(`Leave the ${c.name} circle?`)) { if (await act(sb.from('members').delete().eq('circle_id', id).eq('user_id', S.uid), `You left ${c.name}.`)) { S.circle = null; render(); } } }
   if (a === 'pay') { const o = toPay().find(x => x.kind === t.dataset.kind && x.id === id); if (o) openPay(o); }
-  if (a === 'paylater' || (a === 'paybg' && e.target === t)) closePay();
+  if (a === 'paylater' || (a === 'paybg' && e.target === t)) { ST = null; closePay(); }
+  if (a === 'stcard') { if (!ST) { flash('One moment, payments are still loading.'); return; } t.style.display = 'none'; $('#st-card').style.display = 'flex'; if (!ST.card) { ST.card = ST.elements.create('payment', {layout: 'tabs', wallets: {applePay: 'never', googlePay: 'never'}}); ST.card.mount('#st-el'); } return; }
+  if (a === 'stpay') { if (!ST?.confirm) return; t.disabled = true; try { await ST.confirm(); } catch (err) { flash(err.message); } finally { t.disabled = false; } return; }
   if (a === 'paycheck') { t.disabled = true; try { const j = await payApi({action: 'check'}); S.checks = j.checks || [{ok: false, item: 'Check', detail: j.error || 'No answer'}]; } catch (err) { S.checks = [{ok: false, item: 'Check', detail: err.message}]; } render(); }
   if (a === 'nophoto') { S.photoMenu = false; const old = S.profiles[S.uid]?.avatar; if (await act(sb.from('profiles').update({avatar: null}).eq('id', S.uid), 'Photo removed.')) removePhotoFile(old); }
   if (a === 'payat') { S.compose = {mode: 'payat', key: id}; render(); return; }
@@ -1315,6 +1367,7 @@ addEventListener('hashchange', route);
     if (!r.ok) throw new Error(cfg.error || 'config');
     sb = window.supabase.createClient(cfg.url, cfg.anonKey);
     S.pp = cfg.paypal || null;
+    S.sp = cfg.stripePay || null;
     S.tc = cfg.cards || null;
     S.fee = cfg.fee || null;
     S.wallet = cfg.wallet || null;
@@ -1339,6 +1392,12 @@ addEventListener('hashchange', route);
   sb.auth.onAuthStateChange((_e, session) => { setTimeout(() => onSession(session)); });
   const {data: {session}} = await sb.auth.getSession();
   await onSession(session);
+  const back = new URLSearchParams(location.search);
+  if (back.get('payment_intent') && S.uid) {
+    history.replaceState(null, '', location.pathname + location.hash);
+    try { await payApi({action: 'stripe-confirm', pi: back.get('payment_intent')}); flash('Paid. Thank you!'); await load(); }
+    catch (e) { flash(back.get('redirect_status') === 'succeeded' ? 'Payment received. It may take a moment to show.' : 'The payment did not go through.'); }
+  }
   route();
   setInterval(() => { if (S.uid && document.visibilityState === 'visible') load(); }, 60000);
 })();

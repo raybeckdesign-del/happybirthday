@@ -3,8 +3,10 @@
 // so the gift balances stay right. In Stripe: Developers -> Webhooks -> add this address
 // (https://<your app>/api/issuing) with the events issuing_authorization.request,
 // issuing_authorization.updated and issuing_transaction.created; put its signing secret in
-// Vercel as STRIPE_ISSUING_WEBHOOK_SECRET.
+// Vercel as STRIPE_ISSUING_WEBHOOK_SECRET. Add payment_intent.succeeded to the same webhook too:
+// it marks a gift paid if someone paid with Apple Pay, Google Pay or a card and closed the app right away.
 import { db } from './_db.js';
+import { settleIntent } from './_stripepay.js';
 import { decide } from './_wallet.js';
 import { fromStripe } from './_stripe.js';
 
@@ -54,6 +56,10 @@ export default async function handler(req, res) {
   }
 
   try {
+    if (ev.type === 'payment_intent.succeeded' && o.metadata?.ref) {
+      const r = await settleIntent(db, o.id);
+      if (!r.ok) console.error('payment not settled', o.id, r.error);
+    }
     if (ev.type === 'issuing_authorization.updated') {
       // Canceled, or the shop asked for less: give the difference back.
       const a = await heldOf(o.id);

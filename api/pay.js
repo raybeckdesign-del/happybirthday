@@ -14,6 +14,7 @@ const hideKeys = t => String(t).replace(/"[^"]*"|'[^']*'/g, '[hidden]').replace(
 import { cardsOn, deliverCard, checkCards } from './_cards.js';
 import { db, signedInUser } from './_db.js';
 import { feeCents } from './_fee.js';
+import { stripePayOn, createIntent, settleIntent } from './_stripepay.js';
 
 const PP = () => (process.env.PAYPAL_ENV === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com');
 
@@ -107,7 +108,8 @@ async function checkSetup() {
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST' });
-  if ((req.body || {}).action !== 'check' && (!env('PAYPAL_CLIENT_ID') || !env('PAYPAL_CLIENT_SECRET') || !env('SUPABASE_SERVICE_KEY')))
+  const act = (req.body || {}).action, viaStripe = act === 'stripe-create' || act === 'stripe-confirm';
+  if (act !== 'check' && (!env('SUPABASE_SERVICE_KEY') || (viaStripe ? !stripePayOn() : (!env('PAYPAL_CLIENT_ID') || !env('PAYPAL_CLIENT_SECRET')))))
     return res.status(500).json({ error: 'Payments are not set up yet.' });
   let user;
   try { user = await signedInUser(req); } catch { user = null; }
@@ -116,6 +118,16 @@ export default async function handler(req, res) {
   const { action, kind, id, orderID, source } = req.body || {};
   if (action === 'check') return res.status(200).json(await checkSetup());
   try {
+    // Apple Pay, Google Pay or card, through Stripe.
+    if (action === 'stripe-create') {
+      const owed = await whatIsOwed(user, kind, id);
+      if (!owed) return res.status(400).json({ error: 'Nothing to pay for here, or it is already paid.' });
+      return res.status(200).json(await createIntent(db, user, kind, id, owed));
+    }
+    if (action === 'stripe-confirm') {
+      const r = await settleIntent(db, req.body.pi, user.id);
+      return res.status(r.ok ? 200 : 402).json(r.ok ? { ok: true, method: r.method } : { error: r.error });
+    }
     if (action === 'create') {
       const owed = await whatIsOwed(user, kind, id);
       if (!owed) return res.status(400).json({ error: 'Nothing to pay for here, or it is already paid.' });

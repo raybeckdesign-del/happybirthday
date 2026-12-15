@@ -158,3 +158,11 @@ birthday person never sees it until it's sent. Run `supabase/pot-invites.sql` on
 A birthday can be fixed for 24 hours after it's first saved, then it's locked, so nobody can move it
 around to get more gifts. Run `supabase/birthday-lock.sql` once. To fix one for someone, change it in the
 Supabase Table Editor (the server is still allowed to).
+
+## Apple Pay, Google Pay and card (Stripe)
+The pay screen shows Apple Pay / Google Pay and "Pay with card" (Stripe), next to Venmo and PayPal.
+Money lands in your Stripe balance, the same account that pays shops for the Givelo card.
+In Vercel add `STRIPE_SECRET_KEY` (sk_test_...) and `STRIPE_PUBLISHABLE_KEY` (pk_test_...), then redeploy.
+For Apple Pay, add your domain in Stripe: Settings -> Payment methods -> Payment method domains.
+Add `payment_intent.succeeded` to the Stripe webhook at `/api/issuing` so a payment still counts if
+someone closes the app right after paying. Test card: 4242 4242 4242 4242, any future date, any CVC.

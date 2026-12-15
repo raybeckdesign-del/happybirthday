@@ -1,6 +1,7 @@
 import { cardsOn, cardsLive } from './_cards.js';
 import { feeRule } from './_fee.js';
 import { stripeOn, stripeLive } from './_stripe.js';
+import { stripePayOn } from './_stripepay.js';
 
 // Gives the browser the two PUBLIC Supabase values it needs to sign people in.
 // Both are meant to be public; the database rules in supabase/schema.sql protect the data.
@@ -18,6 +19,9 @@ export default function handler(req, res) {
   // Real brand gift cards need payments set up too, since a card is bought only after someone pays.
   const cards = paypal && cardsOn() ? { live: cardsLive() } : null;
   // The Givelo card: test purchases work as soon as the server key is in; the real card needs Stripe.
+  // Apple Pay, Google Pay and card through Stripe. The publishable key is public by design.
+  const stripePay = process.env.SUPABASE_SERVICE_KEY && stripePayOn()
+    ? { key: String(process.env.STRIPE_PUBLISHABLE_KEY).trim(), live: stripeLive() } : null;
   const wallet = process.env.SUPABASE_SERVICE_KEY ? { card: stripeOn(), live: stripeLive() } : null;
-  res.status(200).json({ url, anonKey, paypal, cards, fee: paypal ? feeRule() : null, wallet });
+  res.status(200).json({ url, anonKey, paypal, stripePay, cards, fee: paypal || stripePay ? feeRule() : null, wallet });
 }

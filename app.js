@@ -127,6 +127,10 @@ async function load() {
     S.pots = Object.fromEntries(pt.data.map(r => [r.id, {id: r.id, to: r.to_user, by: r.created_by, spot: r.spot, goal: r.goal, note: r.note, gift: r.gift, at: Date.parse(r.created_at)}]));
     S.chips = Object.fromEntries(ch.data.map(r => [r.pot + '_' + r.user_id, {pot: r.pot, uid: r.user_id, amount: r.amount, note: r.note, paid: !!r.paid_at, at: Date.parse(r.created_at)}]));
   }
+  const iv = S.potsOff ? {error: true} : await sb.from('pot_invites').select('pot,user_id,invited_by');
+  S.invitesOn = !iv.error;
+  S.invites = {};
+  if (S.invitesOn) for (const r of iv.data || []) (S.invites[r.pot] ||= {})[r.user_id] = r.invited_by;
   S.areaOn = !(await sb.from('profiles').select('area').limit(1)).error;
   S.photoOn = !(await sb.from('profiles').select('avatar').limit(1)).error;
   S.favsOn = !(await sb.from('profiles').select('favorites').limit(1)).error;
@@ -155,7 +159,7 @@ async function load() {
   if (!potCh && !(S.potsOff && S.friendsOff && !S.notesOn)) {
     potCh = sb.channel('hb-more');
     for (const table of [...(S.potsOff ? [] : ['pots', 'chips']), ...(S.friendsOff ? [] : ['friendships']), ...(S.cardsOn ? ['gift_cards'] : []), ...(S.balOn ? ['balances', 'card_auths', 'wallet_cards'] : [])]) potCh.on('postgres_changes', {event: '*', schema: 'public', table}, soon);
-    if (S.notesOn) potCh.on('postgres_changes', {event: 'INSERT', schema: 'public', table: 'notifications'}, p => { if (p.new?.user_id === S.uid && !S.notes.some(n => n.id === p.new.id)) { S.notes = [p.new, ...S.notes]; flash(noteText(p.new)); render(); } });
+    if (S.notesOn) potCh.on('postgres_changes', {event: 'INSERT', schema: 'public', table: 'notifications'}, p => { if (p.new?.user_id === S.uid && !S.notes.some(n => n.id === p.new.id)) { S.notes = [p.new, ...S.notes]; flash(noteText(p.new)); render(); if (p.new.kind === 'invited') soon(); } });
     potCh.subscribe();
   }
   S.loaded = true;
@@ -253,6 +257,7 @@ const fn = s => String(s || '').split(' ')[0] || 'Someone';
 function noteText(n) {
   const who = n.is_group ? `${fn(n.actor_name)} and friends` : fn(n.actor_name);
   if (n.kind === 'got') return `${who} sent you a gift 🎁`;
+  if (n.kind === 'invited') return `${fn(n.actor_name)} invited you to add to ${fn(n.subject_name)}'s birthday gift 🎈`;
   if (n.kind === 'added') return `${fn(n.actor_name)} added $${n.amount || ''} to ${fn(n.subject_name)}'s birthday gift 💸`;
   const b = n.subject && nextB(S.profiles[n.subject]?.birthday);
   return `${who} just gifted ${fn(n.subject_name)}${!b || b.days > 14 ? '' : b.days === 0 ? ' · it\'s their birthday today' : b.days === 1 ? ' · their birthday is tomorrow' : ` · their birthday is ${when(b)}`} 🎉`;
@@ -547,9 +552,9 @@ function vPot(p) {
     ${S.payOn && cs.some(c => c.paid) ? `<p class="mute" style="margin:-4px 0 0;font-size:13px">$${cs.filter(c => c.paid).reduce((a, c) => a + c.amount, 0)} paid so far</p>` : ''}
     <div class="row" style="gap:8px;flex-wrap:wrap">
       ${me?.paid ? `<span class="chip" style="background:#e8f5ec;color:#166534">You added $${me.amount} · Paid ✓</span>` : `<button class="btn s${me ? ' line' : ''}" style="${me ? 'border-color:#15803d;color:#166534' : ''}" data-act="chip" data-id="${esc(p.id)}">${me ? `You added $${me.amount} · Change` : 'Add money'}</button>${me && S.payOn ? `<button class="btn s" data-act="pay" data-kind="chip" data-id="${esc(p.id)}">Pay ${totalOf(me.amount)}</button>` : ''}`}
+      ${S.invitesOn && !p.gift ? `<button class="btn line s" data-act="potinvite" data-id="${esc(p.id)}" style="display:inline-flex;align-items:center;gap:6px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg>Invite friends</button>` : ''}
       ${p.by === S.uid ? `<button class="btn dark s" data-act="sendpot" data-id="${esc(p.id)}"${total ? '' : ' disabled'}>Send to ${esc(first(p.to))} now</button>${cs.some(c => c.paid) ? '' : `<button class="btn ghost s" data-act="cancelpot" data-id="${esc(p.id)}">Cancel</button>`}` : `<span class="mute" style="font-size:12px">Started by ${esc(first(p.by))}</span>`}
     </div>
-    <div style="background:#f3f4f6;border-radius:12px;padding:12px;text-align:center;font-weight:600;font-size:14px">${n ? `One gift. ${n < WORDS.length ? WORDS[n] : n} ${n === 1 ? 'friend' : 'friends'}. One local business.` : 'Add money and it becomes one gift from everyone.'}</div>
   </div>`;
 }
 function giftCard(g) {
@@ -874,9 +879,31 @@ function vChip(c) {
     <p class="mute" style="margin:0">Early version: no money changes hands yet. This is a promise you make good on.</p>
     <button class="btn">${me ? 'Update' : 'Add money'}</button>${me ? `<button type="button" class="btn ghost" data-act="unchip" data-id="${esc(p.id)}">Take my money back</button>` : ''}</form></div>`;
 }
+// Who you can invite to a group gift: your friends and people in your circles, not the birthday person.
+function inviteable(p) {
+  const mine = new Set(myCircles()), ids = new Set(friendIds());
+  for (const m of Object.values(S.members)) if (mine.has(m.circle)) ids.add(m.uid);
+  ids.delete(S.uid); ids.delete(p.to);
+  const st = uid => S.chips[p.id + '_' + uid] ? 'in' : S.invites[p.id]?.[uid] ? 'invited' : '';
+  return [...ids].filter(u => S.profiles[u]).map(uid => ({uid, name: S.profiles[uid].name || 'Someone', username: S.profiles[uid].username || '', st: uid === p.by ? 'in' : st(uid)}))
+    .sort((a, b) => !!a.st - !!b.st || a.name.localeCompare(b.name));
+}
+function vInvite(c) {
+  const p = S.pots[c.pot]; if (!p) return '';
+  const list = inviteable(p), open = list.filter(x => !x.st).length;
+  const pic = x => { const ph = photo(x.uid); return `<span style="width:40px;height:40px;flex:none;border-radius:50%;overflow:hidden;background:#e8f0fe;color:#2563eb;display:grid;place-items:center;font-weight:700">${ph ? `<img src="${esc(ph)}" alt="" style="width:100%;height:100%;object-fit:cover">` : esc((x.name.match(/[A-Za-z0-9]/) || ['?'])[0].toUpperCase())}</span>`; };
+  return `<div class="sheet" data-act="sheetbg"><form class="stack" data-form="invite" role="dialog" aria-modal="true" aria-label="Invite friends" style="gap:12px">
+    <div class="row" style="justify-content:space-between"><h2 style="font-size:22px">Invite friends</h2><button type="button" class="btn ghost s" data-act="cancel">Cancel</button></div>
+    <p class="mute" style="margin:-6px 0 0;font-size:14px">They can add money to ${esc(first(p.to))}'s gift at ${esc(p.spot?.name || 'a local spot')}. ${esc(first(p.to))} won't see it until it's sent.</p>
+    ${list.length > 6 ? `<input type="search" id="invq" placeholder="Search your friends" aria-label="Search your friends" autocomplete="off">` : ''}
+    <div class="stack" id="invlist" style="gap:0;max-height:46vh;overflow:auto">${list.length ? list.map(x => `<label class="row" data-name="${esc((x.name + ' ' + x.username).toLowerCase())}" style="gap:12px;padding:10px 2px;border-bottom:1px solid #e5e7eb;cursor:${x.st ? 'default' : 'pointer'};font-weight:400">${pic(x)}<span style="flex:1;min-width:0"><b style="display:block;font-weight:600">${esc(x.name)}</b>${x.username ? `<span class="mute" style="font-size:12px">@${esc(x.username)}</span>` : ''}</span>${x.st ? `<span class="mute" style="font-size:13px">${x.st === 'in' ? 'In the gift' : 'Invited ✓'}</span>` : `<input type="checkbox" name="who" value="${esc(x.uid)}" style="width:22px;height:22px">`}</label>`).join('') : `<p class="mute" style="margin:8px 0">Add friends first, then you can invite them here.</p>`}</div>
+    <p class="mute" id="invnone" hidden style="margin:0">No one by that name.</p>
+    ${open ? `<button class="btn" id="invgo" disabled>Send invites</button>` : list.length ? `<p class="mute" style="margin:0">Everyone you know is already in.</p>` : `<a class="btn line" href="#circle" style="display:grid;place-items:center;text-decoration:none">Find friends</a>`}</form></div>`;
+}
 function vSheet() {
   const c = S.compose; if (!c) return '';
   if (c.mode === 'chip') return vChip(c);
+  if (c.mode === 'invite') return vInvite(c);
   const ps = people(), kind = c.kind || 'coffee';
   return `<div class="sheet" data-act="sheetbg"><form class="stack" data-form="gift" role="dialog" aria-modal="true" aria-label="Send a gift">
     <div class="row" style="justify-content:space-between"><h2 style="font-size:22px">${c.chain ? 'Pass it on' : 'Send a gift'}</h2><button type="button" class="btn ghost s" data-act="cancel">Cancel</button></div>
@@ -918,7 +945,8 @@ function keepTyped(v, typed) {
     if (t.focus) { e.focus(); try { e.setSelectionRange(t.a, t.b); } catch (_) {} }
   }
 }
-document.addEventListener('input', e => { if (e.target.closest?.('#view form[data-form]') && e.target.name) e.target.dataset.dirty = '1'; });
+document.addEventListener('input', e => {
+  if (e.target.id === 'invq') { const q = e.target.value.trim().toLowerCase(); let shown = 0; document.querySelectorAll('#invlist [data-name]').forEach(l => { const ok = !q || l.dataset.name.includes(q); l.style.display = ok ? '' : 'none'; shown += ok; }); $('#invnone').hidden = shown > 0; return; } if (e.target.closest?.('#view form[data-form]') && e.target.name) e.target.dataset.dirty = '1'; });
 
 /* ---------- actions ---------- */
 async function claim(uid) {
@@ -1003,6 +1031,7 @@ async function uploadPhoto(file) {
   if (await act(sb.from('profiles').update({avatar: url}).eq('id', S.uid), 'Looking good!')) removePhotoFile(old);
 }
 document.addEventListener('change', e => {
+  if (e.target.name === 'who') { const n = document.querySelectorAll('#invlist input[name=who]:checked').length, b = $('#invgo'); if (b) { b.disabled = !n; b.textContent = n ? `Send ${n} ${n === 1 ? 'invite' : 'invites'}` : 'Send invites'; } return; }
   if (e.target.id === 'photo') { uploadPhoto(e.target.files[0]); e.target.value = ''; }
   if (e.target.id === 'gt' && S.compose) { keep(); render(); }
 });
@@ -1019,7 +1048,7 @@ document.addEventListener('click', async e => {
     const n = S.notes.find(x => String(x.id) === id); if (!n) return;
     if (n.kind === 'got' && n.gift && S.gifts[n.gift]) { S.open = n.gift; S.tab = 'home'; history.replaceState(null, '', '#home'); render(); scrollTo(0, 0); }
     else if (n.kind === 'got') go('wallet');
-    else if (n.kind === 'added') { go('home'); setTimeout(() => document.querySelector(`[data-act=chip][data-id="${n.pot}"]`)?.closest('.card')?.scrollIntoView({block: 'center'}), 80); }
+    else if (n.kind === 'added' || n.kind === 'invited') { go('home'); setTimeout(() => document.querySelector(`[data-act=chip][data-id="${n.pot}"]`)?.closest('.card')?.scrollIntoView({block: 'center'}), 80); }
     else { go('shop'); pickFor(n.subject); scrollTo(0, 0); }
   }
   if (a === 'when') { keep(); S.compose.later = id === '1'; render(); }
@@ -1056,6 +1085,7 @@ document.addEventListener('click', async e => {
   if (a === 'chip') { const me = S.chips[id + '_' + S.uid]; S.compose = {mode: 'chip', pot: id, amount: me?.amount || 20, note: me?.note || ''}; render(); }
   if (a === 'unchip') { if (await act(sb.from('chips').delete().eq('pot', id).eq('user_id', S.uid), 'Your money was taken back.')) { S.compose = null; render(); } }
   if (a === 'sendpot') { const p = S.pots[id], n = chipsOf(id).length, total = potTotal(id); if (p && await act(sb.rpc('send_pot', {p: id}))) pushNow(), flash(`Sent! ${first(p.to)} gets $${total} to spend at ${p.spot?.name || 'a local spot'}, from ${n} ${n === 1 ? 'person' : 'people'}.`); }
+  if (a === 'potinvite') { S.compose = {mode: 'invite', pot: id}; render(); return; }
   if (a === 'cancelpot') { const p = S.pots[id]; if (p && confirm(`Cancel the group gift for ${first(p.to)}? Everyone's parts are removed.`)) await act(sb.from('pots').delete().eq('id', id), 'Group gift canceled.'); }
   if (a === 'stype') {
     const zi = document.querySelector('form[data-form=search] [name=zip]'); if (zi) S.zip = zi.value.trim();
@@ -1104,6 +1134,15 @@ document.addEventListener('submit', async e => {
       S.email = f.email.value.trim();
       const r = await sb.auth.signInWithOtp({email: S.email, options: {emailRedirectTo: location.origin + '/'}});
       if (r.error) flash(r.error.message || 'Could not send the link. Try again.'); else S.auth = 'sent';
+    }
+    if (kind === 'invite') {
+      const who = [...f.querySelectorAll('input[name=who]:checked')].map(x => x.value), p = S.pots[S.compose?.pot];
+      if (!who.length || !p) return;
+      const r = await sb.rpc('invite_to_pot', {p: p.id, people: who});
+      if (r.error) { console.error(r.error); flash('The invites did not send. Please try again.'); return; }
+      S.compose = null; pushNow();
+      flash(who.length === 1 ? `Invited ${first(who[0])}.` : `Invited ${who.length} friends.`);
+      await load();
     }
     if (kind === 'getcard') {
       const v = n => f.elements[n].value.trim();

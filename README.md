@@ -148,3 +148,8 @@ Tips, refunds and canceled payments adjust the balance automatically.
    Vercel as `STRIPE_ISSUING_WEBHOOK_SECRET`. Redeploy. My gifts then shows "Get your Givelo card".
 3. Adding the card to Apple Pay / Google Pay with one tap needs a phone app (Stripe "push provisioning");
    until then the card number can be added to the wallet by hand.
+
+## Invite friends to a group gift
+Every open group gift has an **Invite friends** button. Pick (or search) your friends and people in your
+circles; they get a notification and can add money, even if they don't know the birthday person. The
+birthday person never sees it until it's sent. Run `supabase/pot-invites.sql` once to turn it on.

@@ -886,25 +886,39 @@ function vChip(c) {
     <button class="btn">${me ? 'Update' : 'Add money'}</button>${me ? `<button type="button" class="btn ghost" data-act="unchip" data-id="${esc(p.id)}">Take my money back</button>` : ''}</form></div>`;
 }
 // Who you can invite to a group gift: your friends and people in your circles, not the birthday person.
-function inviteable(p) {
+function myPeople(skip) {
   const mine = new Set(myCircles()), ids = new Set(friendIds());
   for (const m of Object.values(S.members)) if (mine.has(m.circle)) ids.add(m.uid);
-  ids.delete(S.uid); ids.delete(p.to);
-  const st = uid => S.chips[p.id + '_' + uid] ? 'in' : S.invites[p.id]?.[uid] ? 'invited' : '';
-  return [...ids].filter(u => S.profiles[u]).map(uid => ({uid, name: S.profiles[uid].name || 'Someone', username: S.profiles[uid].username || '', st: uid === p.by ? 'in' : st(uid)}))
-    .sort((a, b) => !!a.st - !!b.st || a.name.localeCompare(b.name));
+  ids.delete(S.uid); ids.delete(skip);
+  return [...ids].filter(u => S.profiles[u]).map(uid => ({uid, name: S.profiles[uid].name || 'Someone', username: S.profiles[uid].username || ''})).sort((a, b) => a.name.localeCompare(b.name));
+}
+function inviteable(p) {
+  const st = uid => uid === p.by || S.chips[p.id + '_' + uid] ? 'in' : S.invites[p.id]?.[uid] ? 'invited' : '';
+  return myPeople(p.to).map(x => ({...x, st: st(x.uid)})).sort((a, b) => !!a.st - !!b.st);
+}
+// The list of people with a checkbox each, and a search box when it's long.
+function pickList(list, picked, maxH) {
+  const pic = x => { const ph = photo(x.uid); return `<span style="width:40px;height:40px;flex:none;border-radius:50%;overflow:hidden;background:#e8f0fe;color:#2563eb;display:grid;place-items:center;font-weight:700">${ph ? `<img src="${esc(ph)}" alt="" style="width:100%;height:100%;object-fit:cover">` : esc((x.name.match(/[A-Za-z0-9]/) || ['?'])[0].toUpperCase())}</span>`; };
+  return `${list.length > 6 ? `<input type="search" id="invq" placeholder="Search your friends" aria-label="Search your friends" autocomplete="off">` : ''}
+    <div class="stack" id="invlist" style="gap:0;max-height:${maxH};overflow:auto">${list.map(x => `<label class="row" data-name="${esc((x.name + ' ' + x.username).toLowerCase())}" style="gap:12px;padding:10px 2px;border-bottom:1px solid #e5e7eb;cursor:${x.st ? 'default' : 'pointer'};font-weight:400;margin:0">${pic(x)}<span style="flex:1;min-width:0"><b style="display:block;font-weight:600">${esc(x.name)}</b>${x.username ? `<span class="mute" style="font-size:12px">@${esc(x.username)}</span>` : ''}</span>${x.st ? `<span class="mute" style="font-size:13px">${x.st === 'in' ? 'In the gift' : 'Invited ✓'}</span>` : `<input type="checkbox" name="who" value="${esc(x.uid)}"${picked?.has(x.uid) ? ' checked' : ''} style="width:22px;height:22px">`}</label>`).join('')}</div>
+    <p class="mute" id="invnone" hidden style="margin:0">No one by that name.</p>`;
 }
 function vInvite(c) {
   const p = S.pots[c.pot]; if (!p) return '';
   const list = inviteable(p), open = list.filter(x => !x.st).length;
-  const pic = x => { const ph = photo(x.uid); return `<span style="width:40px;height:40px;flex:none;border-radius:50%;overflow:hidden;background:#e8f0fe;color:#2563eb;display:grid;place-items:center;font-weight:700">${ph ? `<img src="${esc(ph)}" alt="" style="width:100%;height:100%;object-fit:cover">` : esc((x.name.match(/[A-Za-z0-9]/) || ['?'])[0].toUpperCase())}</span>`; };
   return `<div class="sheet" data-act="sheetbg"><form class="stack" data-form="invite" role="dialog" aria-modal="true" aria-label="Invite friends" style="gap:12px">
     <div class="row" style="justify-content:space-between"><h2 style="font-size:22px">Invite friends</h2><button type="button" class="btn ghost s" data-act="cancel">Cancel</button></div>
     <p class="mute" style="margin:-6px 0 0;font-size:14px">They can add money to ${esc(first(p.to))}'s gift at ${esc(p.spot?.name || 'a local spot')}. ${esc(first(p.to))} won't see it until it's sent.</p>
-    ${list.length > 6 ? `<input type="search" id="invq" placeholder="Search your friends" aria-label="Search your friends" autocomplete="off">` : ''}
-    <div class="stack" id="invlist" style="gap:0;max-height:46vh;overflow:auto">${list.length ? list.map(x => `<label class="row" data-name="${esc((x.name + ' ' + x.username).toLowerCase())}" style="gap:12px;padding:10px 2px;border-bottom:1px solid #e5e7eb;cursor:${x.st ? 'default' : 'pointer'};font-weight:400">${pic(x)}<span style="flex:1;min-width:0"><b style="display:block;font-weight:600">${esc(x.name)}</b>${x.username ? `<span class="mute" style="font-size:12px">@${esc(x.username)}</span>` : ''}</span>${x.st ? `<span class="mute" style="font-size:13px">${x.st === 'in' ? 'In the gift' : 'Invited ✓'}</span>` : `<input type="checkbox" name="who" value="${esc(x.uid)}" style="width:22px;height:22px">`}</label>`).join('') : `<p class="mute" style="margin:8px 0">Add friends first, then you can invite them here.</p>`}</div>
-    <p class="mute" id="invnone" hidden style="margin:0">No one by that name.</p>
+    ${list.length ? pickList(list, null, '46vh') : `<p class="mute" style="margin:8px 0">Add friends first, then you can invite them here.</p>`}
     ${open ? `<button class="btn" id="invgo" disabled>Send invites</button>` : list.length ? `<p class="mute" style="margin:0">Everyone you know is already in.</p>` : `<a class="btn line" href="#circle" style="display:grid;place-items:center;text-decoration:none">Find friends</a>`}</form></div>`;
+}
+function groupPick(c) {
+  const them = c.to ? first(c.to) : 'They';
+  if (!S.invitesOn) return `<p class="mute" style="margin:0">${esc(them === 'They' ? 'Their' : them + "'s")} friends see it on their Home screen and can add money. ${esc(them)} won't see it until you send it.</p>`;
+  const list = myPeople(c.to);
+  return `<div class="stack" style="gap:8px"><label style="margin:0">Invite friends to add money</label>
+    ${list.length ? pickList(list, c.invite, '34vh') : `<p class="mute" style="margin:0">Add friends first, then you can invite them. You can also invite people later.</p>`}
+    <p class="mute" style="margin:0;font-size:13px">The people you pick get an invite.${c.to ? ` ${esc(them)}'s other friends on Givelo can see it too.` : ''} ${esc(them)} won't see it until you send it.</p></div>`;
 }
 function vSheet() {
   const c = S.compose; if (!c) return '';
@@ -916,11 +930,11 @@ function vSheet() {
     <div><label for="gt">To</label><select id="gt" name="to" required><option value="">Choose someone</option>${ps.map(p => `<option value="${esc(p.uid)}"${p.uid === c.to ? ' selected' : ''}>${esc(nm(p.uid))} · ${esc(when(p.n))}</option>`).join('')}</select></div>
     ${kind === 'local' ? localPick(c) : `<div><label>Gift</label><div class="gifts">${GIFTS.filter(g => g[0] !== 'flowers').map(g => `<button type="button" class="gift" aria-pressed="${g[0] === kind}" data-act="kind" data-kind="${g[0]}">${g[1]}<small>${g[2] || 'you choose'}</small></button>`).join('')}</div></div>`}
     ${kind === 'custom' ? `<div><label for="gl">What is it?</label><input id="gl" name="label" required maxlength="60" placeholder="Concert tickets, a new mug…" value="${esc(c.label || '')}"></div>` : ''}
+    ${c.group ? groupPick(c) : ''}
     ${whenPick(c)}
     <div><label for="gn">Note</label><textarea id="gn" name="note" maxlength="280" placeholder="Thinking of you!">${esc(c.note || '')}</textarea></div>
     <p class="mute" style="margin:0">${c.spot?.product && S.cardsOn ? `You'll pay with Venmo or PayPal next.${feeNote()} Then they get a real ${esc(c.spot.name)} gift card.` : S.payOn && kind === 'local' ? `You'll pay with Venmo or PayPal next.${feeNote()}` : 'Early version: no money changes hands yet. This is a promise you make good on.'}</p>
-    ${c.group ? `<p class="mute" style="margin:0">Your friends see it on their Home screen and can add money. ${esc(c.to ? first(c.to) : 'They')} won't see it until you send it.</p>` : ''}
-    <button class="btn">${c.chain ? 'Pass it on' : c.group ? 'Start group gift' : 'Send'}</button></form></div>`;
+    <button class="btn">${c.chain ? 'Pass it on' : c.group ? (c.invite?.size && S.invitesOn ? `Start group gift · invite ${c.invite.size}` : 'Start group gift') : 'Send'}</button></form></div>`;
 }
 function render() {
   const navTab = S.open ? 'home' : S.tab;
@@ -1037,6 +1051,7 @@ async function uploadPhoto(file) {
   if (await act(sb.from('profiles').update({avatar: url}).eq('id', S.uid), 'Looking good!')) removePhotoFile(old);
 }
 document.addEventListener('change', e => {
+  if (e.target.name === 'who' && S.compose && S.compose.mode !== 'invite') { const set = S.compose.invite ||= new Set(); if (e.target.checked) set.add(e.target.value); else set.delete(e.target.value); const b = $('.sheet form[data-form=gift] button.btn:not([type=button])'); if (b) b.textContent = set.size ? `Start group gift · invite ${set.size}` : 'Start group gift'; return; }
   if (e.target.name === 'who') { const n = document.querySelectorAll('#invlist input[name=who]:checked').length, b = $('#invgo'); if (b) { b.disabled = !n; b.textContent = n ? `Send ${n} ${n === 1 ? 'invite' : 'invites'}` : 'Send invites'; } return; }
   if (e.target.id === 'photo') { uploadPhoto(e.target.files[0]); e.target.value = ''; }
   if (e.target.id === 'gt' && S.compose) { keep(); render(); }
@@ -1211,9 +1226,13 @@ document.addEventListener('submit', async e => {
       const n = nextB(S.profiles[to]?.birthday);
       if (n && n.days <= 30 && !S.claims[to + '_' + n.year]) await act(sb.from('claims').insert({target: to, year: n.year, by_user: S.uid}));
       S.compose = null; S.tab = 'home'; if (location.hash !== '#home') history.replaceState(null, '', '#home');
-      flash(S.invitesOn ? `Group gift started. Now invite friends to add money.` : `Group gift started. Friends can add money from Home.`);
-      if (S.invitesOn && !S.payOn) { await load(); S.compose = {mode: 'invite', pot: id}; }
-      if (S.invitesOn && S.payOn) S.inviteNext = id;
+      const who = [...(c.invite || [])].filter(u => u !== to);
+      let sent = 0;
+      if (who.length && S.invitesOn) { const r = await sb.rpc('invite_to_pot', {p: id, people: who}); if (r.error) console.error(r.error); else sent = who.length; }
+      flash(sent ? `Group gift started. Invited ${sent === 1 ? first(who[0]) : sent + ' friends'}.` : S.invitesOn ? `Group gift started. Now invite friends to add money.` : `Group gift started. Friends can add money from Home.`);
+      if (sent) await load();
+      else if (S.invitesOn && !S.payOn) { await load(); S.compose = {mode: 'invite', pot: id}; }
+      else if (S.invitesOn && S.payOn) S.inviteNext = id;
       if (S.payOn) setTimeout(() => openPay({kind: 'chip', id, amount, label: `You add for ${first(to)}: $${amount} at ${c.spot.name}`}), 50);
     }
     else if (kind === 'gift') {

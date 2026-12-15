@@ -123,3 +123,28 @@ Run `supabase/celebrate.sql` once in the Supabase SQL editor (it is also in `sch
 - **Next birthday card** on Home: countdown, their favorites, any group gift for them, and "Celebrate" / "I'll treat them".
 - **Birthday celebration**: on your birthday the app opens a celebration screen once (confetti, who celebrated you, at which local shops). It stays on Home for 3 days, and lives at `#party`.
 - **Community pulse**: `community_pulse()` (monthly totals per town) is in the database but no longer shown on Home.
+
+## The DAYLOCALE card (gift money that only works at the shop)
+
+Every paid gift for a local shop becomes a **balance** for that shop (`balances` table). My gifts shows
+"$X left of $Y" per shop. When the person pays at the counter with their DAYLOCALE card, Stripe asks
+`/api/issuing` in real time, and the payment is approved only if:
+
+- it is in person (not online), not cash, an ATM, a money transfer or gambling;
+- the shop is not a chain, and it matches a shop they have a gift for (name + ZIP; the shop's card-network
+  id is learned the first time and used after that);
+- the gift is open (scheduled gifts open on the day) and there is enough left. If the bill is more,
+  the card is declined and they pay the rest another way.
+
+Tips, refunds and canceled payments adjust the balance automatically.
+
+**Turn it on**
+1. Run `supabase/wallet.sql` in the Supabase SQL editor. My gifts now shows balances and a
+   "Try a test purchase" box (pretend purchases, nothing real moves; "Undo test purchases" puts the money back).
+2. Later, for real cards: in Stripe, apply for **Issuing** (test mode works right away). In Vercel add
+   `STRIPE_SECRET_KEY` (starts with `sk_test_`). In Stripe → Developers → Webhooks, add the endpoint
+   `https://YOUR-SITE/api/issuing` with events `issuing_authorization.request`,
+   `issuing_authorization.updated` and `issuing_transaction.created`, then copy its signing secret into
+   Vercel as `STRIPE_ISSUING_WEBHOOK_SECRET`. Redeploy. My gifts then shows "Get your DAYLOCALE card".
+3. Adding the card to Apple Pay / Google Pay with one tap needs a phone app (Stripe "push provisioning");
+   until then the card number can be added to the wallet by hand.

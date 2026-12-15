@@ -135,6 +135,14 @@ async function load() {
   const nt = await sb.from('notifications').select('*').order('created_at', {ascending: false}).limit(50);
   S.notesOn = !nt.error;
   if (S.notesOn) S.notes = nt.data;
+  const bl = await sb.from('balances').select('*').order('created_at');
+  S.balOn = !bl.error;
+  if (S.balOn) {
+    S.balances = bl.data || [];
+    const [ca, wc] = await Promise.all([sb.from('card_auths').select('id,amount_cents,approved,reason,merchant,test,created_at').order('created_at', {ascending: false}).limit(20), sb.from('wallet_cards').select('last4,status')]);
+    S.cardUse = ca.error ? [] : ca.data || [];
+    S.card = wc.error ? null : (wc.data || [])[0] || null;
+  }
   if (S.notesOn && !S.pushChecked) { S.pushChecked = true; checkPush(); }
   if (S.tc && S.payOn) {
     const gc = await sb.from('gift_cards').select('gift,status,link');
@@ -146,7 +154,7 @@ async function load() {
   if (!S.friendsOff) S.friends = Object.fromEntries((fr.data || []).map(r => [r.other, {uid: r.other, name: r.name, username: r.username, status: r.status, incoming: r.incoming}]));
   if (!potCh && !(S.potsOff && S.friendsOff && !S.notesOn)) {
     potCh = sb.channel('hb-more');
-    for (const table of [...(S.potsOff ? [] : ['pots', 'chips']), ...(S.friendsOff ? [] : ['friendships']), ...(S.cardsOn ? ['gift_cards'] : [])]) potCh.on('postgres_changes', {event: '*', schema: 'public', table}, soon);
+    for (const table of [...(S.potsOff ? [] : ['pots', 'chips']), ...(S.friendsOff ? [] : ['friendships']), ...(S.cardsOn ? ['gift_cards'] : []), ...(S.balOn ? ['balances', 'card_auths', 'wallet_cards'] : [])]) potCh.on('postgres_changes', {event: '*', schema: 'public', table}, soon);
     if (S.notesOn) potCh.on('postgres_changes', {event: 'INSERT', schema: 'public', table: 'notifications'}, p => { if (p.new?.user_id === S.uid && !S.notes.some(n => n.id === p.new.id)) { S.notes = [p.new, ...S.notes]; flash(noteText(p.new)); render(); } });
     potCh.subscribe();
   }
@@ -568,20 +576,86 @@ function walletShops() {
   return [...shops.values()].sort((x, y) => y.total - x.total || y.waiting - x.waiting);
 }
 const money2 = n => '$' + n.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+/* ---------- the DAYLOCALE card: a gift balance for each local shop ---------- */
+const WHY = {cash: 'Gift money can’t be taken out as cash.', online: 'Gift money is for paying in person at the shop.', chain: 'Gift money only works at local businesses.', no_gift_here: 'You don’t have a gift for this shop.', not_open: 'This gift opens on your birthday.', not_enough: 'Not enough gift money left here. Pay the rest another way.', card_off: 'This card is turned off.'};
+const zipIn = s => (String(s || '').match(/\b(\d{5})(?:-\d{4})?\b(?!.*\b\d{5}\b)/) || [])[1] || '';
+const cityIn = s => { const p = String(s || '').split(',').map(x => x.trim()); return p.length >= 3 ? p[p.length - 3] : ''; };
+function balShops() {
+  const shops = new Map(), now = Date.now();
+  for (const b of S.balances) {
+    const sp = b.shop || {}, key = sp.place_id || String(sp.name || '').toLowerCase();
+    const s = shops.get(key) || {name: sp.name || 'A local shop', spot: sp, left: 0, given: 0, soon: 0, opens: 0, gifts: []};
+    const open = !b.available_at || Date.parse(b.available_at) <= now;
+    if (open) { s.left += b.remaining_cents; s.given += b.amount_cents; } else { s.soon += b.remaining_cents; s.opens = Math.min(s.opens || Infinity, Date.parse(b.available_at)); }
+    s.gifts.push(b.gift); shops.set(key, s);
+  }
+  return [...shops.values()].sort((x, y) => y.left - x.left || y.soon - x.soon);
+}
+async function walletApi(body) {
+  const {data: {session}} = await sb.auth.getSession();
+  const r = await fetch('/api/wallet', {method: 'POST', headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + (session?.access_token || '')}, body: JSON.stringify(body)});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'That did not work. Try again.');
+  return j;
+}
+function cardFace(left, soon) {
+  const c = S.card, test = !S.wallet?.live;
+  const tag = c ? (c.status === 'active' ? (test ? 'Test card' : 'Ready to tap') : 'Card off') : S.wallet?.card ? 'Get your card below' : 'Card coming soon';
+  return `<div style="border-radius:22px;padding:20px;color:#fff;background:linear-gradient(135deg,#111827,#1e3a8a);box-shadow:0 10px 28px rgba(37,99,235,.3);display:flex;flex-direction:column;gap:18px;aspect-ratio:1.586;justify-content:space-between;box-sizing:border-box">
+    <div class="row" style="justify-content:space-between;align-items:flex-start"><b style="font:800 20px/1 'Bricolage Grotesque',sans-serif;letter-spacing:.04em">DAYLOCALE</b><span style="font-size:11px;font-weight:700;letter-spacing:.12em;opacity:.85">LOCAL GIFT CARD</span></div>
+    <div><p style="margin:0;font:800 38px/1 'Bricolage Grotesque',sans-serif">${money2(left / 100)}</p><p style="margin:6px 0 0;font-size:13px;opacity:.85">Gift money left to spend${soon ? ` · ${money2(soon / 100)} opens later` : ''}</p></div>
+    <div class="row" style="justify-content:space-between;align-items:flex-end;gap:8px"><span style="font:600 14px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em;white-space:nowrap">•••• •••• •••• ${c?.last4 ? esc(c.last4) : '····'}</span><span style="font-size:11px;font-weight:600;background:rgba(255,255,255,.2);border-radius:999px;padding:4px 10px;white-space:nowrap">${tag}</span></div>
+  </div>`;
+}
+function cardSignup() {
+  if (!S.wallet?.card || S.card) return '';
+  if (!S.cardForm) return `<div class="card stack" style="gap:10px;background:#e8f0fe"><h2>Get your DAYLOCALE card</h2><p style="margin:0;font-size:14px">A free card that only spends your gift money, and only at the shop each gift was for.${S.wallet.live ? '' : ' This is a test card: no real money moves.'}</p><button class="btn" data-act="cardform">Get my card</button></div>`;
+  const inp = (n, label, extra = '') => `<label style="display:block;font-size:13px;font-weight:600">${label}<input name="${n}" required ${extra} style="display:block;width:100%;box-sizing:border-box;margin-top:4px"></label>`;
+  return `<form class="card stack" data-form="getcard" style="gap:10px"><h2>Get your DAYLOCALE card</h2><p class="mute" style="margin:0;font-size:13px">Card companies need your legal name and home address.</p>
+    <div class="row" style="gap:8px"><div style="flex:1">${inp('first', 'First name', 'autocomplete="given-name"')}</div><div style="flex:1">${inp('last', 'Last name', 'autocomplete="family-name"')}</div></div>
+    ${inp('line1', 'Street address', 'autocomplete="address-line1"')}
+    <div class="row" style="gap:8px"><div style="flex:2">${inp('city', 'City', 'autocomplete="address-level2"')}</div><div style="flex:1">${inp('state', 'State', 'maxlength="2" placeholder="NJ" autocomplete="address-level1"')}</div><div style="flex:1.4">${inp('zip', 'ZIP', 'inputmode="numeric" maxlength="10" autocomplete="postal-code"')}</div></div>
+    <label class="row" style="gap:8px;font-size:13px;align-items:flex-start"><input type="checkbox" name="agree" required style="margin-top:2px"> <span>I agree to the card terms. The card only works for gift money at the shops it was given for.</span></label>
+    <div class="row" style="gap:8px"><button class="btn">Make my card</button><button type="button" class="btn ghost" data-act="cardform">Cancel</button></div></form>`;
+}
+function testBuy(shops) {
+  if (!S.wallet || S.wallet.live || !shops.length) return '';
+  const r = S.testResult, opts = shops.map((s, i) => `<option value="${i}">${esc(s.name)}</option>`).join('');
+  return `<form class="card stack" data-form="testbuy" style="gap:10px"><h2>Try a test purchase</h2><p class="mute" style="margin:-4px 0 0;font-size:13px">See what happens when you pay at the counter. No real money moves.</p>
+    <label style="font-size:13px;font-weight:600">Where<select name="shop" style="display:block;width:100%;margin-top:4px">${opts}<option value="chain">Walmart (a big chain)</option><option value="other">A local shop you have no gift for</option></select></label>
+    <div class="row" style="gap:8px"><label style="flex:1;font-size:13px;font-weight:600">Amount<input name="amount" type="number" min="1" max="1000" step="0.01" value="10" required style="display:block;width:100%;box-sizing:border-box;margin-top:4px"></label>
+    <label style="flex:1;font-size:13px;font-weight:600">How<select name="how" style="display:block;width:100%;margin-top:4px"><option value="">In person</option><option value="online">Online</option></select></label></div>
+    <button class="btn">Pay with my card</button>
+    ${r ? `<p role="status" style="margin:0;padding:10px 12px;border-radius:12px;font-size:14px;font-weight:600;background:${r.approved ? '#e8f5ec;color:#166534' : '#fdecec;color:#991b1b'}">${r.approved ? `✓ Approved: ${esc(r.amount)} at ${esc(r.where)}` : `✕ Declined at ${esc(r.where)}. ${esc(r.text)}`}</p>` : ''}</form>`;
+}
+function cardActivity() {
+  const list = S.cardUse || [];
+  if (!list.length) return '';
+  const tests = list.some(u => u.test);
+  return `<h2 style="margin-top:8px">Card activity</h2><div class="card stack" style="gap:2px;padding:6px 16px">${list.map(u => `<div class="row" style="gap:10px;padding:10px 0;border-bottom:1px solid #e5e7eb"><span style="flex:1;min-width:0"><b style="display:block;font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(u.merchant?.name || 'A shop')}</b><span class="mute" style="display:block;font-size:12px">${esc(dayLabel(Date.parse(u.created_at)))}${u.test ? ' · Test' : ''}${u.approved ? '' : ' · ' + esc(WHY[u.reason] || 'Declined.')}</span></span><b style="font-size:15px;${u.approved ? '' : 'color:#991b1b;text-decoration:line-through'}">${money2(u.amount_cents / 100)}</b></div>`).join('')}</div>
+  ${tests && S.wallet && !S.wallet.live ? `<button class="btn ghost s" data-act="undotests" style="align-self:center">Undo test purchases</button>` : ''}`;
+}
 function vWallet() {
   const gs = Object.values(S.gifts).filter(g => g.to === S.uid).sort((a, b) => b.at - a.at);
-  const shops = walletShops(), total = shops.reduce((a, s) => a + s.total, 0), waiting = shops.reduce((a, s) => a + s.waiting, 0);
-  const thumb = s => { const img = potPhoto(s.spot); return `<div style="position:relative;width:48px;height:48px;flex:none;border-radius:12px;overflow:hidden;background:linear-gradient(135deg,#e8f0fe,#e8f0fe);display:grid;place-items:center;font:700 20px/1 'Bricolage Grotesque',sans-serif;color:#2563eb">${esc((s.name.match(/[A-Za-z0-9]/) || ['?'])[0].toUpperCase())}${img ? `<img src="${esc(img)}" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" onerror="this.remove()">` : ''}</div>`; };
-  return `<div class="stack">${header()}<a href="#me" class="btn line s" style="align-self:flex-start;border-color:#d1d5db;color:var(--ink);display:inline-grid;place-items:center;text-decoration:none">‹ Menu</a><h1>My gifts</h1>
-  <div style="border-radius:22px;padding:20px;color:#fff;background:linear-gradient(135deg,#111827,#1f2937);box-shadow:0 10px 28px rgba(37,99,235,.3);display:flex;flex-direction:column;gap:18px;aspect-ratio:1.586;justify-content:space-between;box-sizing:border-box">
-    <div class="row" style="justify-content:space-between;align-items:flex-start"><b style="font:800 20px/1 'Bricolage Grotesque',sans-serif">happy birthday.</b><span style="font-size:11px;font-weight:700;letter-spacing:.12em;opacity:.85">BIRTHDAY WALLET</span></div>
-    <div><p style="margin:0;font:800 38px/1 'Bricolage Grotesque',sans-serif">${money2(total)}</p><p style="margin:6px 0 0;font-size:13px;opacity:.85">Total birthday gifts${waiting ? ` · ${money2(waiting)} on its way` : ''}</p></div>
-    <div class="row" style="justify-content:space-between;align-items:flex-end;gap:8px"><span style="font:600 14px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em;white-space:nowrap">•••• •••• •••• ${new Date().getFullYear()}</span><span style="font-size:11px;font-weight:600;background:rgba(255,255,255,.2);border-radius:999px;padding:4px 10px;white-space:nowrap">Card coming soon</span></div>
-  </div>
-  ${shops.length ? `<div class="card stack" style="gap:2px;padding:6px 16px">${shops.map(s => `<button data-act="open" data-id="${esc(s.last.id)}" class="row" style="all:unset;cursor:pointer;display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #e5e7eb">${thumb(s)}<span style="flex:1;min-width:0"><b style="display:block;font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(s.name)}</b><span class="mute" style="display:block;font-size:12px;line-height:1.35;margin-top:2px">Only at this shop · from ${esc(names([...s.from]))}</span></span><span style="text-align:right"><b style="display:block;font-weight:700;font-size:16px">${money2(s.total)}</b>${s.waiting ? `<span class="mute" style="font-size:11px">+${money2(s.waiting)} on its way</span>` : ''}</span></button>`).join('')}</div>
-  <p class="mute" style="margin:0;font-size:13px;text-align:center">One card. A gift balance for each local shop. Coming soon: tap your phone at the shop to spend it.</p>` : `<div class="card" style="background:#e8f0fe"><h2>Nothing here yet</h2><p style="margin:6px 0 0;font-size:14px">When someone sends you money for a local shop, it shows up here with its own balance.</p></div>`}
-  ${gs.length ? `<h2 style="margin-top:8px">Notes from your people</h2><p class="mute" style="margin:-8px 0 0;font-size:14px">Tap one to read the note and say thanks.</p>${gs.map(giftCard).join('')}` : ''}
-  <p class="mute">${S.payOn && S.pp?.live ? '' : 'Early version: balances are not spendable yet.'}</p></div>`;
+  const thumb = s => { const img = potPhoto(s.spot); return `<div style="position:relative;width:48px;height:48px;flex:none;border-radius:12px;overflow:hidden;background:#e8f0fe;display:grid;place-items:center;font:700 20px/1 'Bricolage Grotesque',sans-serif;color:#2563eb">${esc((s.name.match(/[A-Za-z0-9]/) || ['?'])[0].toUpperCase())}${img ? `<img src="${esc(img)}" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" onerror="this.remove()">` : ''}</div>`; };
+  const head = `${header()}<a href="#me" class="btn line s" style="align-self:flex-start;border-color:#d1d5db;color:var(--ink);display:inline-grid;place-items:center;text-decoration:none">‹ Menu</a><h1>My gifts</h1>`;
+  const notes = gs.length ? `<h2 style="margin-top:8px">Notes from your people</h2><p class="mute" style="margin:-8px 0 0;font-size:14px">Tap one to read the note and say thanks.</p>${gs.map(giftCard).join('')}` : '';
+  const empty = `<div class="card" style="background:#e8f0fe"><h2>Nothing here yet</h2><p style="margin:6px 0 0;font-size:14px">When someone sends you money for a local shop, it shows up here with its own balance.</p></div>`;
+  if (!S.balOn) {
+    // Before supabase/wallet.sql is run: show gifts by shop, not spendable yet.
+    const shops = walletShops(), total = shops.reduce((a, s) => a + s.total, 0), waiting = shops.reduce((a, s) => a + s.waiting, 0);
+    return `<div class="stack">${head}${cardFace(total * 100, 0)}
+    ${shops.length ? `<div class="card stack" style="gap:2px;padding:6px 16px">${shops.map(s => `<button data-act="open" data-id="${esc(s.last.id)}" class="row" style="all:unset;cursor:pointer;display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #e5e7eb">${thumb(s)}<span style="flex:1;min-width:0"><b style="display:block;font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(s.name)}</b><span class="mute" style="display:block;font-size:12px;line-height:1.35;margin-top:2px">Only at this shop · from ${esc(names([...s.from]))}</span></span><span style="text-align:right"><b style="display:block;font-weight:700;font-size:16px">${money2(s.total)}</b>${s.waiting ? `<span class="mute" style="font-size:11px">+${money2(s.waiting)} on its way</span>` : ''}</span></button>`).join('')}</div>` : empty}
+    ${notes}<p class="mute">Early version: balances are not spendable yet.</p></div>`;
+  }
+  const shops = balShops(), left = shops.reduce((a, s) => a + s.left, 0), soon = shops.reduce((a, s) => a + s.soon, 0);
+  const from = s => names([...new Set(s.gifts.flatMap(id => S.gifts[id] ? givers(S.gifts[id]) : []))]);
+  const row = s => { const g = s.gifts.map(id => S.gifts[id]).find(Boolean), pct = s.given ? Math.round(100 * s.left / s.given) : 0;
+    return `<${g ? `button data-act="open" data-id="${esc(g.id)}"` : 'div'} style="all:unset;cursor:${g ? 'pointer' : 'default'};display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #e5e7eb">${thumb(s)}<span style="flex:1;min-width:0"><b style="display:block;font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(s.name)}</b><span class="mute" style="display:block;font-size:12px;line-height:1.35;margin-top:2px">${esc([cityIn(s.spot.address), from(s) !== 'Someone' ? 'from ' + from(s) : ''].filter(Boolean).join(' · '))}</span>${s.given ? `<span aria-hidden="true" style="display:block;height:4px;border-radius:4px;background:#e5e7eb;margin-top:6px;overflow:hidden"><span style="display:block;height:100%;width:${pct}%;background:#15803d"></span></span>` : ''}</span><span style="text-align:right;flex:none"><b style="display:block;font-weight:700;font-size:16px;color:${s.left ? '#15803d' : 'var(--ink)'}">${money2(s.left / 100)}</b><span class="mute" style="font-size:11px">${s.given ? `left of ${money2(s.given / 100)}` : ''}${s.soon ? `${s.given ? '<br>' : ''}+${money2(s.soon / 100)} opens ${esc(dayLabel(s.opens))}` : ''}</span></span></${g ? 'button' : 'div'}>`; };
+  return `<div class="stack">${head}${cardFace(left, soon)}${cardSignup()}
+  ${shops.length ? `<h2 style="margin-top:4px">Pay at the counter</h2><p class="mute" style="margin:-8px 0 0;font-size:14px">${S.card ? 'Pay with your DAYLOCALE card at these shops. It’s declined anywhere else, and if the bill is more than your gift, pay the rest another way.' : 'Each gift can only be spent at its shop.'}</p><div class="card stack" style="gap:2px;padding:6px 16px">${shops.map(row).join('')}</div>` : empty}
+  ${testBuy(shops)}${cardActivity()}${notes}
+  ${S.wallet?.live ? '' : `<p class="mute" style="font-size:13px">Test mode: purchases here are pretend and no real money moves.</p>`}</div>`;
 }
 /* ---------- paying with Venmo or PayPal ---------- */
 function giftPaid(g) { if (!S.payOn) return false; if (g.pot) { const cs = chipsOf(g.pot); return cs.length > 0 && cs.every(c => c.paid); } return g.paid && g.amount > 0; }
@@ -1016,6 +1090,8 @@ document.addEventListener('click', async e => {
   if (a === 'paylater' || (a === 'paybg' && e.target === t)) closePay();
   if (a === 'paycheck') { t.disabled = true; try { const j = await payApi({action: 'check'}); S.checks = j.checks || [{ok: false, item: 'Check', detail: j.error || 'No answer'}]; } catch (err) { S.checks = [{ok: false, item: 'Check', detail: err.message}]; } render(); }
   if (a === 'nophoto') { S.photoMenu = false; const old = S.profiles[S.uid]?.avatar; if (await act(sb.from('profiles').update({avatar: null}).eq('id', S.uid), 'Photo removed.')) removePhotoFile(old); }
+  if (a === 'cardform') { S.cardForm = !S.cardForm; render(); return; }
+  if (a === 'undotests') { t.disabled = true; try { const j = await walletApi({action: 'undotests'}); S.testResult = null; flash(j.undone ? 'Test purchases undone. Your gift money is back.' : 'Nothing to undo.'); } catch (err) { flash(err.message); } await load(); return; }
   if (a === 'restart') { S.auth = 'start'; render(); }
   if (a === 'signout') { await sb.auth.signOut(); }
 });
@@ -1028,6 +1104,19 @@ document.addEventListener('submit', async e => {
       S.email = f.email.value.trim();
       const r = await sb.auth.signInWithOtp({email: S.email, options: {emailRedirectTo: location.origin + '/'}});
       if (r.error) flash(r.error.message || 'Could not send the link. Try again.'); else S.auth = 'sent';
+    }
+    if (kind === 'getcard') {
+      const v = n => f.elements[n].value.trim();
+      const j = await walletApi({action: 'card', first: v('first'), last: v('last'), line1: v('line1'), city: v('city'), state: v('state'), zip: v('zip'), agree: f.elements.agree.checked});
+      S.card = j; S.cardForm = false; flash('Your DAYLOCALE card is ready.'); await load();
+    }
+    if (kind === 'testbuy') {
+      const pick = f.elements.shop.value, s = balShops()[+pick];
+      const shop = pick === 'chain' ? {name: 'WALMART SUPERCENTER', city: '', zip: '', mcc: '5411'} : pick === 'other' ? {name: 'CORNER BAKERY SHOP', city: '', zip: '', mcc: '5462'} : {name: s.name, city: cityIn(s.spot.address), zip: zipIn(s.spot.address)};
+      const amt = Number(f.elements.amount.value);
+      const j = await walletApi({action: 'simulate', ...shop, amount: amt, online: f.elements.how.value === 'online'});
+      S.testResult = {approved: j.approved, text: j.text, where: pick === 'chain' ? 'Walmart' : pick === 'other' ? 'a shop with no gift' : s.name, amount: money2(amt)};
+      await load();
     }
     if (kind === 'area') {
       const area = f.elements.area.value.trim();
@@ -1094,7 +1183,8 @@ document.addEventListener('submit', async e => {
       if (!later) pushNow();
       if (S.payOn && amount > 0) setTimeout(() => openPay({kind: 'gift', id, amount, label}), 50);
     }
-  } finally { if (btn) btn.disabled = false; render(); }
+  } catch (err) { if (kind === 'getcard' || kind === 'testbuy') flash(err.message); else throw err; }
+  finally { if (btn) btn.disabled = false; render(); }
 });
 function route() {
   const h = location.hash.slice(1);
@@ -1116,6 +1206,7 @@ addEventListener('hashchange', route);
     S.pp = cfg.paypal || null;
     S.tc = cfg.cards || null;
     S.fee = cfg.fee || null;
+    S.wallet = cfg.wallet || null;
     S.photoBase = cfg.url.replace(/\/$/, '') + '/storage/v1/object/public/avatars/';
   } catch (e) {
     S.failed = 'The app is not set up yet: add SUPABASE_URL and SUPABASE_ANON_KEY in Vercel, then redeploy.'; render(); return;

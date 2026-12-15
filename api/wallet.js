@@ -1,4 +1,4 @@
-// The DAYLOCALE card, from the app:
+// The Givelo card, from the app:
 //   card       - make this person's virtual card (Stripe Issuing), once
 //   simulate   - a pretend purchase that runs the real counter rules (test mode only)
 //   undotests  - give back the money pretend purchases took (test mode only)
@@ -40,7 +40,7 @@ export default async function handler(req, res) {
     }
 
     if (b.action === 'card') {
-      if (!stripeOn()) return res.status(400).json({ error: 'The DAYLOCALE card is coming soon.' });
+      if (!stripeOn()) return res.status(400).json({ error: 'The Givelo card is coming soon.' });
       const [have] = await db(`wallet_cards?user_id=eq.${user.id}&select=last4,status`);
       if (have) return res.status(200).json(have);
       const f = { first: text(b.first, 40), last: text(b.last, 40), line1: text(b.line1, 80), city: text(b.city, 40), state: text(b.state, 2).toUpperCase(), zip: text(b.zip, 10) };

@@ -17,7 +17,7 @@ export default function handler(req, res) {
     ? { clientId: process.env.PAYPAL_CLIENT_ID.replace(/\s+/g, ''), live: process.env.PAYPAL_ENV === 'live' } : null;
   // Real brand gift cards need payments set up too, since a card is bought only after someone pays.
   const cards = paypal && cardsOn() ? { live: cardsLive() } : null;
-  // The DAYLOCALE card: test purchases work as soon as the server key is in; the real card needs Stripe.
+  // The Givelo card: test purchases work as soon as the server key is in; the real card needs Stripe.
   const wallet = process.env.SUPABASE_SERVICE_KEY ? { card: stripeOn(), live: stripeLive() } : null;
   res.status(200).json({ url, anonKey, paypal, cards, fee: paypal ? feeRule() : null, wallet });
 }

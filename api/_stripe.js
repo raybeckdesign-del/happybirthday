@@ -1,4 +1,4 @@
-// Stripe calls for the DAYLOCALE card (Stripe Issuing). The secret key stays on the server:
+// Stripe calls for the Givelo card (Stripe Issuing). The secret key stays on the server:
 // STRIPE_SECRET_KEY (sk_test_... while testing) and STRIPE_ISSUING_WEBHOOK_SECRET (whsec_...) in Vercel.
 import crypto from 'node:crypto';
 

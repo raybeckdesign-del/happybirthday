@@ -4,7 +4,7 @@
 //   undotests  - give back the money pretend purchases took (test mode only)
 import crypto from 'node:crypto';
 import { db, signedInUser } from './_db.js';
-import { stripe, stripeOn, stripeLive } from './_stripe.js';
+import { stripe, stripeOn, stripeLive, createCard } from './_stripe.js';
 import { authorize } from './issuing.js';
 import { reasonText } from './_wallet.js';
 
@@ -47,14 +47,16 @@ export default async function handler(req, res) {
       if (!f.first || !f.last || !f.line1 || !f.city || !/^[A-Z]{2}$/.test(f.state) || !/^\d{5}(-\d{4})?$/.test(f.zip)) return res.status(400).json({ error: 'Fill in your name and full address.' });
       if (!b.agree) return res.status(400).json({ error: 'Please agree to the card terms.' });
       const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || '0.0.0.0';
-      const holder = await stripe('issuing/cardholders', {
+      // A retry reuses the cardholder made the first time.
+      const mine = user.email ? (await stripe(`issuing/cardholders?email=${encodeURIComponent(user.email)}&limit=20`, null, 'GET').catch(() => null))?.data?.find(h => h.metadata?.user === user.id) : null;
+      const holder = mine || await stripe('issuing/cardholders', {
         type: 'individual', name: `${f.first} ${f.last}`, email: user.email || undefined,
         billing: { address: { line1: f.line1, city: f.city, state: f.state, postal_code: f.zip, country: 'US' } },
         individual: { first_name: f.first, last_name: f.last, card_issuing: { user_terms_acceptance: { date: Math.floor(Date.now() / 1000), ip } } },
         metadata: { user: user.id },
       });
       // Cash and money transfers are blocked by Stripe too, on top of our own rules at every tap.
-      const card = await stripe('issuing/cards', {
+      const card = await createCard({
         cardholder: holder.id, currency: 'usd', type: 'virtual', status: 'active',
         spending_controls: { blocked_categories: ['automated_cash_disburse', 'manual_cash_disburse', 'wires_money_orders', 'betting_casino_gambling'] },
         metadata: { user: user.id },

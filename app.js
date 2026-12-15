@@ -134,6 +134,7 @@ async function load() {
   S.areaOn = !(await sb.from('profiles').select('area').limit(1)).error;
   S.photoOn = !(await sb.from('profiles').select('avatar').limit(1)).error;
   S.favsOn = !(await sb.from('profiles').select('favorites').limit(1)).error;
+  S.bdayLockOn = !(await sb.from('profiles').select('birthday_set_at').limit(1)).error;
   S.payOn = !!S.pp && !(await sb.from('gifts').select('paid_at').limit(1)).error;
   S.schedOn = !(await sb.from('gifts').select('deliver_at').limit(1)).error;
   const nt = await sb.from('notifications').select('*').order('created_at', {ascending: false}).limit(50);
@@ -230,16 +231,18 @@ function vSignIn() {
   ${S.pendingAdd ? `<p class="mute">After you sign in, you'll be friends with <b>@${esc(S.pendingAdd)}</b>.</p>` : ''}
   ${S.pendingFriend ? `<p class="mute">After you sign in, you'll be friends with the person who sent you this link.</p>` : ''}</div>`;
 }
+// A saved birthday can be fixed for 24 hours, then it's locked (supabase/birthday-lock.sql).
+const bdayLocked = p => !!(S.bdayLockOn && p?.birthday && p.birthday_set_at && Date.now() - Date.parse(p.birthday_set_at) > 864e5);
 function profileForm(p, intro) {
-  const [m, d] = (p.birthday || '-').split('-');
+  const [m, d] = (p.birthday || '-').split('-'), locked = bdayLocked(p);
   return `<form class="stack" data-form="profile">
     <div><label for="pn">Your name</label><input id="pn" name="name" required maxlength="40" autocomplete="name" value="${esc(p.name || '')}"></div>
     ${S.friendsOff ? '' : `<div><label for="pu">Username</label><input id="pu" name="username" maxlength="20" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="${intro ? 'Leave blank and we pick one' : 'yourname'}" value="${esc(p.username || '')}"><p class="mute" style="margin:6px 0 0">Friends find you by @username. Letters, numbers, _ and . only.</p></div>`}
     ${S.areaOn ? `<div><label for="pa">Your city or zip code</label><input id="pa" name="area" required maxlength="40" autocomplete="postal-code" placeholder="Atlanta, GA or 30301" value="${esc(p.area || '')}"><p class="mute" style="margin:6px 0 0">Required. So friends can find gift spots near you.</p></div>` : ''}
-    <div><label>Your birthday</label><div class="two">
+    ${locked ? `<div><label>Your birthday</label><div class="row" style="gap:10px;padding:12px 14px;border-radius:12px;background:var(--soft);font-size:16px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5f6672" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><b style="font-weight:600;flex:1">${esc(MON[+m - 1])} ${+d}</b><span class="mute" style="font-size:13px">Locked</span></div><p class="mute" style="margin:6px 0 0">Birthdays can't be changed once saved, so it stays fair for everyone. Only people in your circles see it.</p></div>` : `<div><label>Your birthday</label><div class="two">
       <select name="m" aria-label="Birthday month" required><option value="">Month</option>${MON.map((x, i) => { const v = String(i + 1).padStart(2, '0'); return `<option value="${v}"${m === v ? ' selected' : ''}>${x}</option>`; }).join('')}</select>
       <select name="d" aria-label="Birthday day" required><option value="">Day</option>${Array.from({length: 31}, (_, i) => { const v = String(i + 1).padStart(2, '0'); return `<option value="${v}"${d === v ? ' selected' : ''}>${i + 1}</option>`; }).join('')}</select>
-    </div><p class="mute" style="margin:6px 0 0">Only people in your circles see it. No year needed.</p></div>
+    </div><p class="mute" style="margin:6px 0 0">${S.bdayLockOn ? (p.birthday && p.birthday_set_at ? 'You can fix a mistake until tomorrow, then it locks for good. ' : 'Double-check it: after a day it can\'t be changed. ') : ''}Only people in your circles see it. No year needed.</p></div>`}
     <button class="btn">${intro ? 'Join Givelo' : 'Save'}</button></form>`;
 }
 function vNeedArea() {
@@ -1188,7 +1191,7 @@ document.addEventListener('submit', async e => {
     }
     if (kind === 'profile') {
       const name = f.elements.name.value.trim(); if (!name) return;
-      const row = {id: S.uid, name, birthday: `${f.m.value}-${f.d.value}`};
+      const me = S.profiles[S.uid], row = {id: S.uid, name, birthday: bdayLocked(me) ? me.birthday : `${f.m.value}-${f.d.value}`};
       if (S.areaOn) { const area = f.elements.area.value.trim(); if (!areaOk(area)) { flash(AREA_MSG); f.elements.area.focus(); return; } row.area = area; }
       if (S.friendsOff) { await act(sb.from('profiles').upsert(row), 'Saved.'); return; }
       const typed = (f.elements.username?.value || '').trim().replace(/^@/, '').toLowerCase();
@@ -1197,6 +1200,7 @@ document.addEventListener('submit', async e => {
         row.username = typed || (slug(name) + (i ? Math.floor(100 + Math.random() * 900) : ''));
         const r = await sb.from('profiles').upsert(row);
         if (!r.error) { flash('Saved.'); await load(); return; }
+        if (r.error.hint === 'birthday_locked') { flash('Your birthday is locked and can\'t be changed.'); await load(); return; }
         if (r.error.code !== '23505' && r.error.code !== '23514') { console.error(r.error); flash('That did not save. Please try again.'); return; }
         if (typed) { flash(`@${typed} is taken. Try another.`); return; }
       }

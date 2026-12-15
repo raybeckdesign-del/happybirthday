@@ -153,3 +153,8 @@ Tips, refunds and canceled payments adjust the balance automatically.
 Every open group gift has an **Invite friends** button. Pick (or search) your friends and people in your
 circles; they get a notification and can add money, even if they don't know the birthday person. The
 birthday person never sees it until it's sent. Run `supabase/pot-invites.sql` once to turn it on.
+
+## Birthdays are locked
+A birthday can be fixed for 24 hours after it's first saved, then it's locked, so nobody can move it
+around to get more gifts. Run `supabase/birthday-lock.sql` once. To fix one for someone, change it in the
+Supabase Table Editor (the server is still allowed to).

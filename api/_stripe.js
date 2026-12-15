@@ -22,7 +22,12 @@ export async function stripe(path, params, method = 'POST') {
     body: method === 'GET' ? undefined : form(params || {}, '', []).join('&'),
   });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(String(data?.error?.message || `Stripe error ${r.status}`).slice(0, 200)), { tell: true });
+  if (!r.ok) {
+    let msg = String(data?.error?.message || `Stripe error ${r.status}`);
+    // Don't show members Stripe's setup links; say it plainly instead.
+    if (/set up to use Issuing/i.test(msg)) msg = 'Givelo cards aren’t switched on yet. Please try again later.';
+    throw Object.assign(new Error(msg.slice(0, 200)), { tell: true });
+  }
   return data;
 }
 

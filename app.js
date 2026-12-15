@@ -736,7 +736,12 @@ function cardBox(g) {
   if (S.cardsOn) setTimeout(() => askCard(g));
   return `<p class="mute" style="margin:0">${c?.status === 'failed' ? 'Your gift card hit a snag. We\'re trying again.' : 'Getting your gift card ready…'}</p>`;
 }
-function closePay() { $('#paysheet').innerHTML = ''; }
+function closePay() {
+  $('#paysheet').innerHTML = '';
+  // Just started a group gift: after paying (or "Pay later"), invite friends next.
+  const pid = S.inviteNext; S.inviteNext = null;
+  if (pid && S.invitesOn && S.pots[pid] && !S.compose) { S.compose = {mode: 'invite', pot: pid}; render(); }
+}
 async function openPay(o) {
   $('#paysheet').innerHTML = `<div class="sheet" data-act="paybg"><div class="pay stack" role="dialog" aria-modal="true" aria-label="Pay">
     <div class="row" style="justify-content:space-between"><h2 style="font-size:22px">Pay ${totalOf(o.amount)}</h2><button type="button" class="btn ghost s" data-act="paylater">Pay later</button></div>
@@ -772,8 +777,9 @@ function vShop() {
   const pin = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5f6672" stroke-width="2" aria-hidden="true" style="position:absolute;left:16px;top:50%;transform:translateY(-50%)"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>`;
   if (S.favMode) return vFavPick(res, pin);
   const wf = who ? favsOf(who) : [];
-  return `<div class="stack">${header()}<h1>${S.wantGroup ? 'Start a group gift' : who ? `Celebrate ${esc(first(who))}` : 'Celebrate someone'}</h1>
-  ${S.wantGroup ? `<div class="card row" style="gap:10px;background:#e8f5ec;color:#166534;position:relative;padding-right:44px"><span style="font-size:14px"><b style="display:block;font-weight:600;color:var(--ink)">Group gift</b>Pick who it's for and a local place. Friends add money, and it becomes one gift.</span><button data-act="nogroup" aria-label="Just me instead" title="Just me instead" style="all:unset;cursor:pointer;position:absolute;top:10px;right:10px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:#166534;font-size:18px">✕</button></div>` : ''}
+  const opt = (id, on, title, sub, icon) => `<button data-act="giftmode" data-id="${id}" aria-pressed="${on}" style="all:unset;cursor:pointer;box-sizing:border-box;flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;padding:14px;border-radius:16px;border:${on ? '2px solid var(--vio)' : '1px solid var(--line)'};background:${on ? '#eef4ff' : '#fff'};${on ? '' : 'margin:1px'}"><span style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;color:${on ? 'var(--vio2)' : 'var(--ink)'}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg>${title}</span><span class="mute" style="font-size:12px;line-height:1.35">${sub}</span></button>`;
+  return `<div class="stack">${header()}<h1>${who ? `Celebrate ${esc(first(who))}` : 'Celebrate someone'}</h1>
+  ${S.potsOff ? '' : `<div class="row" role="group" aria-label="Who's giving?" style="gap:10px;align-items:stretch">${opt('solo', !S.wantGroup, 'Personal gift', 'A gift from just you', '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/>')}${opt('group', !!S.wantGroup, 'Group gift', 'Invite friends to add money', '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>')}</div>`}
   ${ps.length ? `<div class="stack" style="gap:8px"><label style="margin:0">Who's it for?</label><div class="pills" style="flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px">${ps.map(p => `<button class="pill" style="flex:none" aria-pressed="${p.uid === who}" data-act="for" data-id="${esc(p.uid)}">${esc(first(p.uid))}</button>`).join('')}</div></div>`
     : `<p class="mute" style="margin:0">Add friends first: <a href="#circle" style="color:var(--vio);font-weight:600">find friends</a>.</p>`}
   ${who ? `<p style="margin:-4px 0 0;font-size:13px;${S.profiles[who]?.area ? 'color:var(--vio);font-weight:600' : 'color:#b91c1c'}">${S.profiles[who]?.area ? `📍 ${esc(first(who))}'s city: ${esc(S.profiles[who].area)}` : `${esc(first(who))} hasn't added a city to their profile yet`}${S.profiles[who]?.area && S.zip && S.zip !== S.profiles[who].area ? ' · you changed it below' : ''}</p>` : ''}
@@ -1069,11 +1075,12 @@ document.addEventListener('click', async e => {
   }
   if (a === 'unfavp') { const p = S.places?.[+id]; if (p) await saveFavs(favsOf(S.uid).filter(f => !sameSpot(f, p)), 'Removed.'); return; }
   if (a === 'unfav') { const favs = favsOf(S.uid), x = favs[+id]; if (x) await saveFavs(favs.filter((_, i) => i !== +id), `${x.name} removed.`); return; }
-  if (a === 'treatfav') { const [uid, i] = id.split('|'), sp = favsOf(uid)[+i]; if (sp) { S.compose = {to: uid, chain: '', kind: 'local', spot: {...sp}, amount: 20}; render(); } return; }
+  if (a === 'treatfav') { const [uid, i] = id.split('|'), sp = favsOf(uid)[+i]; if (sp) { S.compose = {to: uid, chain: '', kind: 'local', spot: {...sp}, amount: 20, ...(S.tab === 'shop' && S.wantGroup && !S.potsOff ? {group: true} : {})}; render(); } return; }
   if (a === 'seepot') { document.querySelector(`[data-act=chip][data-id="${id}"], [data-act=sendpot][data-id="${id}"]`)?.closest('.card')?.scrollIntoView({block: 'center', behavior: 'smooth'}); return; }
   if (a === 'circleact') { S.circleAct = S.circleAct === id ? '' : id; render(); setTimeout(() => document.querySelector(id === 'join' ? '#jc' : '#cn')?.focus(), 50); return; }
   if (a === 'groupgift') { S.favMode = false; S.wantGroup = true; go('shop'); return; }
   if (a === 'nogroup') { S.wantGroup = false; render(); return; }
+  if (a === 'giftmode') { S.wantGroup = id === 'group'; render(); return; }
   if (a === 'send') {
     S.favMode = false;
     if (t.dataset.kind) { S.compose = {to: id || S.shopFor || '', chain: t.dataset.chain || '', kind: t.dataset.kind}; render(); }
@@ -1204,7 +1211,9 @@ document.addEventListener('submit', async e => {
       const n = nextB(S.profiles[to]?.birthday);
       if (n && n.days <= 30 && !S.claims[to + '_' + n.year]) await act(sb.from('claims').insert({target: to, year: n.year, by_user: S.uid}));
       S.compose = null; S.tab = 'home'; if (location.hash !== '#home') history.replaceState(null, '', '#home');
-      flash(`Group gift started. Friends can add money from Home.`);
+      flash(S.invitesOn ? `Group gift started. Now invite friends to add money.` : `Group gift started. Friends can add money from Home.`);
+      if (S.invitesOn && !S.payOn) { await load(); S.compose = {mode: 'invite', pot: id}; }
+      if (S.invitesOn && S.payOn) S.inviteNext = id;
       if (S.payOn) setTimeout(() => openPay({kind: 'chip', id, amount, label: `You add for ${first(to)}: $${amount} at ${c.spot.name}`}), 50);
     }
     else if (kind === 'gift') {

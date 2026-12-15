@@ -21,12 +21,32 @@ const merchantOf = (a) => ({
   category_code: a.merchant_data?.category_code || '', network_id: a.merchant_data?.network_id || '',
 });
 
-// Decide one purchase for one person: used here for real taps and by api/wallet.js for test purchases.
-export async function authorize({ id, user, amount, method, merchant, test }) {
-  const balances = await db(`balances?user_id=eq.${user}&remaining_cents=gt.0&select=id,shop,remaining_cents,merchant_ids,available_at`);
-  const d = decide({ amount_cents: amount, method, merchant }, balances || []);
+// Decide one purchase: used here for real taps and by api/wallet.js for test purchases.
+// With a gift (its own card), only that gift can pay; without one (an older per-person card), any of their gifts.
+export async function authorize({ id, user, amount, method, merchant, test, gift = null, reason = '' }) {
+  const balances = gift
+    ? await db(`balances?id=eq.${gift}&user_id=eq.${user}&select=id,shop,remaining_cents,merchant_ids,available_at`)
+    : await db(`balances?user_id=eq.${user}&remaining_cents=gt.0&select=id,shop,remaining_cents,merchant_ids,available_at`);
+  let d = reason ? { ids: [], reason } : decide({ amount_cents: amount, method, merchant }, balances || []);
+  if (gift && d.reason === 'no_gift_here') {
+    // A gift's own card: say why in plain words.
+    const g = (balances || [])[0];
+    d = { ids: [], reason: !g ? 'card_off' : g.remaining_cents <= 0 ? 'used_up' : 'wrong_shop' };
+  }
   const r = await db('rpc/card_hold', { method: 'POST', body: { p_auth: id, p_user: user, p_amount: amount, p_balances: d.ids, p_merchant: merchant, p_test: !!test, p_reason: d.reason } });
+  if (gift && !r?.repeat) await db(`card_auths?id=eq.${encodeURIComponent(id)}`, { method: 'PATCH', body: { balance: gift }, prefer: 'return=minimal' }).catch(() => {});
   return r;
+}
+
+// Whose card is this, and is it a gift's own card?
+async function cardOwner(cardId) {
+  if (!cardId) return null;
+  try {
+    const [g] = await db(`balances?card=eq.${encodeURIComponent(cardId)}&select=id,user_id,card_status`);
+    if (g) return { user: g.user_id, gift: g.id, on: g.card_status === 'active' };
+  } catch { /* gift-cards-each.sql not run yet */ }
+  const [c] = await db(`wallet_cards?card=eq.${encodeURIComponent(cardId)}&select=user_id,status`);
+  return c ? { user: c.user_id, gift: null, on: c.status === 'active' } : null;
 }
 
 async function heldOf(id) { const [a] = await db(`card_auths?id=eq.${encodeURIComponent(id)}&select=held_cents,approved`); return a || null; }
@@ -42,13 +62,12 @@ export default async function handler(req, res) {
     // Any problem answers "declined": better a declined tap than money spent at the wrong shop.
     let approved = false;
     try {
-      const [card] = await db(`wallet_cards?card=eq.${encodeURIComponent(o.card?.id || '')}&select=user_id,status`);
+      const who = await cardOwner(o.card?.id || '');
       const amount = Math.abs(o.pending_request?.amount ?? o.amount ?? 0);
-      if (card && card.status === 'active' && (o.pending_request?.currency || o.currency) === 'usd') {
-        const r = await authorize({ id: o.id, user: card.user_id, amount, method: o.authorization_method, merchant: merchantOf(o), test: !ev.livemode });
+      if (who) {
+        const usd = (o.pending_request?.currency || o.currency) === 'usd';
+        const r = await authorize({ id: o.id, user: who.user, amount, method: o.authorization_method, merchant: merchantOf(o), test: !ev.livemode, gift: who.gift, reason: who.on && usd ? '' : 'card_off' });
         approved = !!r?.approved;
-      } else if (card) {
-        await db('rpc/card_hold', { method: 'POST', body: { p_auth: o.id, p_user: card.user_id, p_amount: amount, p_balances: [], p_merchant: merchantOf(o), p_test: !ev.livemode, p_reason: 'card_off' } });
       }
     } catch (e) { console.error('authorization failed', e.message); }
     res.setHeader('Stripe-Version', ev.api_version || '2024-06-20');

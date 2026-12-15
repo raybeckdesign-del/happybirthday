@@ -149,6 +149,18 @@ Tips, refunds and canceled payments adjust the balance automatically.
 3. Adding the card to Apple Pay / Google Pay with one tap needs a phone app (Stripe "push provisioning");
    until then the card number can be added to the wallet by hand.
 
+### Every gift is its own card
+
+Run `supabase/gift-cards-each.sql` once (after `wallet.sql`). Then each gift in My gifts has its own
+virtual card that only works at that gift's shop and only up to what's left on it:
+
+- The first time someone uses a gift, they enter their legal name, address and mobile number once
+  (Stripe makes them a cardholder). Every gift after that turns on with one tap.
+- A gift's screen can show its card number (drawn by Stripe in secure frames, so the app never sees it),
+  to add it to Apple Wallet or Google Wallet by hand. One-tap "Add to Apple Wallet" needs a native iPhone app.
+- Each tap on a gift's card can only use that gift. Wrong shop, used up, cash or chains: declined.
+- Cards made before this (one per person) keep working and use any matching gift.
+
 ## Invite friends to a group gift
 Every open group gift has an **Invite friends** button. Pick (or search) your friends and people in your
 circles; they get a notification and can add money, even if they don't know the birthday person. The

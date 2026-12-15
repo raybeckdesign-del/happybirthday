@@ -48,6 +48,8 @@ const WHY = {
   not_open: 'This gift opens on your birthday.',
   not_enough: 'Not enough gift money left here. Pay the rest another way.',
   card_off: 'This card is turned off.',
+  wrong_shop: 'This gift is for a different shop.',
+  used_up: 'This gift is all spent.',
 };
 export const reasonText = (r) => WHY[r] || 'Declined.';
 

@@ -15,10 +15,10 @@ function form(v, name, out) {
   return out;
 }
 
-export async function stripe(path, params, method = 'POST') {
+export async function stripe(path, params, method = 'POST', extra = {}) {
   const r = await fetch(`https://api.stripe.com/v1/${path}`, {
     method,
-    headers: { Authorization: `Bearer ${key()}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+    headers: { Authorization: `Bearer ${key()}`, 'Content-Type': 'application/x-www-form-urlencoded', ...extra },
     body: method === 'GET' ? undefined : form(params || {}, '', []).join('&'),
   });
   const data = await r.json().catch(() => ({}));

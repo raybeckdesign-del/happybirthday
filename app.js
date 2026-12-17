@@ -287,8 +287,8 @@ function noteText(n) {
   if (n.kind === 'got') return `${who} sent you a gift 🎁`;
   if (n.kind === 'chat') return `💬 ${fn(n.actor_name)} in ${n.subject_name || 'your circle'}: ${n.preview || ''}`;
   if (n.kind === 'circle') return `${fn(n.actor_name)} invited you to join ${n.subject_name || 'a circle'} 👋`;
-  if (n.kind === 'invited') return `${fn(n.actor_name)} invited you to add to ${fn(n.subject_name)}'s birthday gift 🎈`;
-  if (n.kind === 'added') return `${fn(n.actor_name)} added $${n.amount || ''} to ${fn(n.subject_name)}'s birthday gift 💸`;
+  if (n.kind === 'invited') return `${fn(n.actor_name)} invited you to add to ${fn(n.subject_name)}'s group gift 🎈`;
+  if (n.kind === 'added') return `${fn(n.actor_name)} added $${n.amount || ''} to ${fn(n.subject_name)}'s group gift 💸`;
   const b = n.subject && nextB(S.profiles[n.subject]?.birthday);
   return `${who} just gifted ${fn(n.subject_name)}${!b || b.days > 14 ? '' : b.days === 0 ? ' · it\'s their birthday today' : b.days === 1 ? ' · their birthday is tomorrow' : ` · their birthday is ${when(b)}`} 🎉`;
 }
@@ -364,6 +364,12 @@ async function markRead() {
 const scheduled = () => Object.values(S.gifts).filter(g => g.from === S.uid && g.due > Date.now()).sort((a, b) => a.due - b.due);
 const dayLabel = t => { const d = new Date(t); return `${MON[d.getMonth()]} ${d.getDate()}`; };
 // Their next birthday, as the moment a scheduled gift appears (morning, US time).
+// True when a moment is within a week of someone's birthday: then a gift is a birthday gift.
+function nearBday(uid, t) {
+  const [m, d] = String(S.profiles[uid]?.birthday || '').split('-').map(Number); if (!m || !d) return false;
+  const y = new Date(t).getFullYear();
+  return [y - 1, y, y + 1].some(yr => Math.abs(new Date(yr, m - 1, d, 12).getTime() - t) < 7.5 * 864e5);
+}
 function birthdayAt(uid) {
   const n = nextB(S.profiles[uid]?.birthday); if (!n) return null;
   const d = n.dt; return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T12:00:00Z`;
@@ -650,13 +656,13 @@ const personIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" 
 function vPot(p) {
   const total = potTotal(p.id), cs = chipsOf(p.id), me = S.chips[p.id + '_' + S.uid];
   const n = cs.length, b = nextB(S.profiles[p.to]?.birthday), img = potPhoto(p.spot);
-  const left = !b ? '' : b.days === 0 ? 'Birthday is today' : b.days === 1 ? '1 day remaining' : `${b.days} days remaining`;
+  const left = !b || b.days > 31 ? '' : b.days === 0 ? 'Birthday is today' : b.days === 1 ? 'Birthday is tomorrow' : `Birthday in ${b.days} days`;
   const sorted = [...cs].sort((x, y) => y.amount - x.amount), top = sorted.length > 4 ? sorted.slice(0, 3) : sorted, rest = sorted.slice(top.length);
   const line = (who, amt, at) => `<div class="row" style="gap:10px;font-size:15px">${personIcon}<span style="flex:1">${who}${at ? ` <span class="mute" style="font-size:12px">· ${esc(ago(new Date(at).toISOString()))}</span>` : ''}</span><b style="font-weight:600">$${amt}</b></div>`;
   return `<div class="card" style="background:#fff;border-radius:22px;display:flex;flex-direction:column;gap:14px">
     <div class="row" style="gap:14px;align-items:flex-start">
       <div style="position:relative;width:84px;height:84px;flex:none;border-radius:16px;overflow:hidden;background:linear-gradient(135deg,#e8f0fe,#e8f0fe);display:grid;place-items:center">${img ? `<img src="${esc(img)}" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" onerror="this.remove()">` : ''}${giftIcon(34, '#2563eb')}</div>
-      <div style="flex:1;min-width:0"><b style="display:block;font:700 18px/1.25 'Bricolage Grotesque',sans-serif;color:var(--ink)">${esc(first(p.to))}'s Birthday Gift</b>
+      <div style="flex:1;min-width:0"><b style="display:block;font:700 18px/1.25 'Bricolage Grotesque',sans-serif;color:var(--ink)">Gift for ${esc(first(p.to))}</b>
         <span style="display:block;font-size:15px;margin-top:4px">${esc(p.spot?.name || 'A local spot')}${p.spot?.type ? ` · <span class="mute">${esc(p.spot.type)}</span>` : ''}</span>
         <span class="mute" style="display:block;font-size:13px;margin-top:2px">${n} ${n === 1 ? 'friend' : 'friends'} added money${left ? ' · ' + left : ''}</span>
         ${S.potOpenOn && !p.gift ? `<span style="display:flex;align-items:center;gap:6px;font-size:12px;margin-top:6px;flex-wrap:wrap"><span class="chip" style="font-size:12px;padding:2px 9px;${p.open === 'invited' ? 'background:#fff7e6;color:#92400e' : 'background:#e8f0fe;color:#1d4ed8'}">${p.open === 'invited' ? '🔒 Invite only' : 'Open to everyone'}</span>${p.by === S.uid ? `<button type="button" data-act="potopen" data-id="${esc(p.id)}" style="all:unset;cursor:pointer;color:var(--vio);font-weight:600">Change</button>` : ''}</span>` : ''}</div></div>
@@ -671,9 +677,9 @@ function vPot(p) {
   </div>`;
 }
 function giftCard(g) {
-  const from = givers(g), money = g.amount > 0;
+  const from = givers(g), money = g.amount > 0, bday = nearBday(g.to, g.due || g.at);
   return `<button data-act="open" data-id="${esc(g.id)}" style="all:unset;cursor:pointer;display:flex;flex-direction:column;gap:14px;border-radius:22px;padding:20px;color:#fff;background:linear-gradient(135deg,#2563eb,#1d4ed8);box-shadow:0 8px 24px rgba(37,99,235,.25)">
-    <div class="row" style="justify-content:space-between;gap:8px"><b style="font:700 14px/1 'Bricolage Grotesque',sans-serif">Happy Birthday</b><span style="font-size:11px;font-weight:600;background:rgba(255,255,255,.2);border-radius:999px;padding:4px 10px">${isCard(g) && S.cards[g.id]?.status === 'ready' ? 'Gift card ✓' : giftPaid(g) ? 'Paid ✓' : from.length > 1 ? 'Group gift' : g.thanked ? 'Thanked' : 'New'}</span></div>
+    <div class="row" style="justify-content:space-between;gap:8px"><b style="font:700 14px/1 'Bricolage Grotesque',sans-serif">${bday ? 'Happy Birthday' : 'A gift for you'}</b><span style="font-size:11px;font-weight:600;background:rgba(255,255,255,.2);border-radius:999px;padding:4px 10px">${isCard(g) && S.cards[g.id]?.status === 'ready' ? 'Gift card ✓' : giftPaid(g) ? 'Paid ✓' : from.length > 1 ? 'Group gift' : g.thanked ? 'Thanked' : 'New'}</span></div>
     <div><p style="margin:0;font:800 ${money ? '40px' : '26px'}/1.05 'Bricolage Grotesque',sans-serif">${money ? '$' + g.amount : esc(giftLabel(g))}</p>${money && g.spot?.name ? `<p style="margin:6px 0 0;font-size:15px">${isCard(g) ? `<b>${esc(g.spot.name)}</b> gift card` : `to spend at <b>${esc(g.spot.name)}</b>`}</p>` : ''}</div>
     <div class="row" style="justify-content:space-between;gap:8px;align-items:flex-end"><span style="font-size:13px">From ${esc(names(from))}</span>${isCard(g) ? `<span style="font-size:12px;font-weight:600;opacity:.9">${S.cards[g.id]?.status === 'ready' ? 'Tap to use' : ''}</span>` : g.code ? `<span style="font:600 13px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em;opacity:.9">${esc(fmtCode(g.code))}</span>` : ''}</div>
   </button>`;
@@ -1118,7 +1124,7 @@ function vChip(c) {
     <div class="card" style="background:#e8f5ec;color:#166534"><p class="tag" style="font-size:11px">Money to spend at</p><h2 style="margin-top:4px">${esc(p.spot?.name || 'a local spot')}</h2><p style="margin:2px 0 0;font-size:13px">$${total} added so far</p></div>
     <div><label for="ga">How much?</label><div class="pills" style="margin-bottom:10px">${AMOUNTS.map(v => `<button type="button" class="pill" aria-pressed="${+c.amount === v}" data-act="amt" data-id="${v}">$${v}</button>`).join('')}</div>
     <input id="ga" name="amount" type="number" inputmode="numeric" min="1" max="500" step="1" required value="${esc(c.amount || '')}" aria-label="Amount in dollars"></div>
-    <div><label for="gn">Add a line for the card</label><input id="gn" name="note" maxlength="140" placeholder="Happy birthday!" value="${esc(c.note || '')}"></div>
+    <div><label for="gn">Add a line for the card</label><input id="gn" name="note" maxlength="140" placeholder="${(b => b && b.days <= 14 ? 'Happy birthday!' : 'Thinking of you!')(nextB(S.profiles[p.to]?.birthday))}" value="${esc(c.note || '')}"></div>
     <p class="mute" style="margin:0">Early version: no money changes hands yet. This is a promise you make good on.</p>
     <button class="btn">${me ? 'Update' : 'Add money'}</button>${me ? `<button type="button" class="btn ghost" data-act="unchip" data-id="${esc(p.id)}">Take my money back</button>` : ''}</form></div>`;
 }

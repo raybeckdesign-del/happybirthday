@@ -25,9 +25,9 @@ function message(n) {
   if (n.kind === 'got') return { title: `🎁 ${who} sent you a gift`, body: 'Open it in Wevalla.', url: '/#wallet' };
   if (n.kind === 'chat') return { title: `💬 ${n.actor_name.split(' ')[0] || 'Someone'} in ${n.subject_name || 'your circle'}`, body: n.preview || 'New message', url: n.circle ? `/#chat-${n.circle}` : '/#circle' };
   if (n.kind === 'circle') return { title: `👋 ${n.actor_name.split(' ')[0] || 'A friend'} invited you to join ${n.subject_name || 'a circle'}`, body: 'Tap to join. Everyone in it sees each other\'s birthdays.', url: '/#home' };
-  if (n.kind === 'invited') return { title: `🎈 ${n.actor_name.split(' ')[0] || 'A friend'} invited you to ${them}'s birthday gift`, body: 'Tap to add money. It stays a surprise until it is sent.', url: '/#home' };
-  if (n.kind === 'added') return { title: `💸 ${n.actor_name.split(' ')[0] || 'Someone'} added $${n.amount || ''} to ${them}'s birthday gift`, body: 'Tap to see the group gift, or add some too.', url: '/#home' };
-  return { title: `🎉 ${who} just gifted ${them}`, body: `${them}'s birthday is coming up. Tap to send something too.`, url: '/#home' };
+  if (n.kind === 'invited') return { title: `🎈 ${n.actor_name.split(' ')[0] || 'A friend'} invited you to ${them}'s group gift`, body: 'Tap to add money. It stays a surprise until it is sent.', url: '/#home' };
+  if (n.kind === 'added') return { title: `💸 ${n.actor_name.split(' ')[0] || 'Someone'} added $${n.amount || ''} to ${them}'s group gift`, body: 'Tap to see the group gift, or add some too.', url: '/#home' };
+  return { title: `🎉 ${who} just gifted ${them}`, body: 'Tap to send something too.', url: '/#home' };
 }
 
 // Send every notification that hasn't gone to phones yet. Safe to run at the same time

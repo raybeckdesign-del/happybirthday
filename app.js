@@ -1,4 +1,4 @@
-// Givelo: a circle where everyone is remembered.
+// Wevalla: a circle where everyone is remembered.
 // Plain browser JavaScript. Data lives in Supabase; business search runs through /api/places.
 {
 const $ = s => document.querySelector(s);
@@ -237,7 +237,7 @@ async function joinCode(code) {
 
 /* ---------- views ---------- */
 function vSignIn() {
-  return `<div class="stack"><div class="row" style="gap:10px">${logo()}<div><p class="mute" style="margin:0">Welcome to</p><h1>Givelo</h1></div></div>
+  return `<div class="stack"><div class="row" style="gap:10px">${logo()}<div><p class="mute" style="margin:0">Welcome to</p><h1>Wevalla</h1></div></div>
   <div class="hero"><p class="tag" style="color:#eef4ff">A circle where everyone is remembered</p><h2 style="font-size:22px">Look after each other's birthdays, and pass kindness on.</h2><p class="sub">Someone thinks of you, you pass it on, and the chain keeps growing.</p></div>
   ${S.auth === 'sent' ? `<div class="card stack" style="gap:8px"><h2>Check your email</h2><p class="mute" style="margin:0;font-size:15px">We sent a sign-in link to <b>${esc(S.email)}</b>. Open it on this device to continue.</p><button class="btn ghost s" style="align-self:flex-start" data-act="restart">Use a different email</button></div>`
   : `<form class="stack" data-form="signin"><div><label for="em">Your email</label><input id="em" name="email" type="email" required autocomplete="email" inputmode="email" value="${esc(S.email)}"></div>
@@ -258,7 +258,7 @@ function profileForm(p, intro) {
       <select name="m" aria-label="Birthday month" required><option value="">Month</option>${MON.map((x, i) => { const v = String(i + 1).padStart(2, '0'); return `<option value="${v}"${m === v ? ' selected' : ''}>${x}</option>`; }).join('')}</select>
       <select name="d" aria-label="Birthday day" required><option value="">Day</option>${Array.from({length: 31}, (_, i) => { const v = String(i + 1).padStart(2, '0'); return `<option value="${v}"${d === v ? ' selected' : ''}>${i + 1}</option>`; }).join('')}</select>
     </div><p class="mute" style="margin:6px 0 0">${S.bdayLockOn ? (p.birthday && p.birthday_set_at ? 'You can fix a mistake until tomorrow, then it locks for good. ' : 'Double-check it: after a day it can\'t be changed. ') : ''}Only people in your circles see it. No year needed.</p></div>`}
-    <button class="btn">${intro ? 'Join Givelo' : 'Save'}</button></form>`;
+    <button class="btn">${intro ? 'Join Wevalla' : 'Save'}</button></form>`;
 }
 function vNeedArea() {
   return `<div class="stack"><div class="row" style="gap:10px">${logo()}<div><p class="mute" style="margin:0">One more thing</p><h1>Where do you live?</h1></div></div>
@@ -267,7 +267,7 @@ function vNeedArea() {
   <button class="btn">Continue</button></form></div>`;
 }
 function vOnboard() {
-  return `<div class="stack"><div class="row" style="gap:10px">${logo()}<div><p class="mute" style="margin:0">Almost there</p><h1>Givelo</h1></div></div>
+  return `<div class="stack"><div class="row" style="gap:10px">${logo()}<div><p class="mute" style="margin:0">Almost there</p><h1>Wevalla</h1></div></div>
   <p class="mute" style="margin:0;font-size:15px">Tell your circle who you are and when to celebrate you.</p>${profileForm({}, true)}</div>`;
 }
 /* ---------- notifications ---------- */
@@ -327,7 +327,7 @@ async function turnOnPush() {
 function pushCard() {
   if (S.push === 'on' || !S.notesOn) return '';
   const body = S.push === 'unsupported'
-    ? (isIOS() ? 'On iPhone: tap the Share button, then <b>Add to Home Screen</b>. Open Givelo from your Home Screen, then come back here to turn notifications on.' : 'This browser can\'t show notifications. Try Chrome or Safari, or add the app to your Home Screen.')
+    ? (isIOS() ? 'On iPhone: tap the Share button, then <b>Add to Home Screen</b>. Open Wevalla from your Home Screen, then come back here to turn notifications on.' : 'This browser can\'t show notifications. Try Chrome or Safari, or add the app to your Home Screen.')
     : S.push === 'blocked' ? 'Notifications are blocked for this app. Turn them on in your phone or browser settings, then come back.'
     : 'Get a notification when someone in your circle gets a gift, so you never miss a birthday.';
   return `<div class="card stack" style="gap:10px;background:#e8f0fe"><b style="font-weight:600">Turn on notifications</b><p style="margin:0;font-size:14px">${body}</p>${S.push === 'off' ? `<button class="btn" data-act="pushon">Turn on notifications</button>` : ''}</div>`;
@@ -449,7 +449,7 @@ function header() {
   const btn = 'width:44px;height:44px;border-radius:50%;display:grid;place-items:center;text-decoration:none;position:relative;flex:none';
   const svg = d => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   return `<div style="display:grid;grid-template-columns:1fr 44px;align-items:center;gap:8px">
-    <a href="#home" aria-label="Givelo, go to Home" style="justify-self:start;display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit;min-width:0"><img src="wordmark.png" alt="givelo" width="114" height="48" style="display:block;height:48px;width:auto"></a>
+    <a href="#home" aria-label="Wevalla, go to Home" style="justify-self:start;display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit;min-width:0"><img src="wordmark.png" alt="wevalla" width="129" height="36" style="display:block;height:36px;width:auto"></a>
     <a href="#me" aria-label="Menu: your profile, settings and notifications${n ? ', ' + n + ' new' : ''}" style="${btn};background:${on ? 'var(--soft)' : 'transparent'}">${svg('<path d="M4 6h16M4 12h16M4 18h16"/>')}${n ? `<span aria-hidden="true" style="position:absolute;top:4px;right:4px;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;background:#dc2626;color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center;border:2px solid #fff">${n > 9 ? '9+' : n}</span>` : ''}</a></div>`;
 }
 function vHome() {
@@ -622,7 +622,7 @@ function vCircle() {
       h += `${circleHead(c, mem, soonN)}
       ${ps.length ? `<div class="list">${ps.map(rowP).join('')}</div>` : `<p class="mute" style="margin:0;font-size:14px">Nobody else is here yet. Invite people below.</p>`}
       ${S.chatOn ? chatBox(c) : ''}
-      <div class="stack" style="gap:10px;border:1.5px dashed #d1d5db;border-radius:18px;padding:14px 16px"><div><p style="margin:0;font-weight:600;font-size:14px">Grow the circle</p><p class="mute" style="margin:2px 0 0;font-size:12px">${S.circleInvOn ? 'Invite friends who are on Givelo. For anyone else, send' : 'Send'} the invite code <b style="letter-spacing:.08em;color:var(--ink)">${esc(c.code)}</b> by text.</p></div><div class="row" style="gap:8px">${S.circleInvOn ? `<button class="btn s" data-act="circleinvite" data-id="${esc(c.id)}">Invite friends</button>` : ''}<button class="btn dark s" data-act="copy" data-id="${esc(c.code)}">${S.circleInvOn ? 'Copy invite link' : 'Invite'}</button></div>${(() => { const pend = (S.circleInvites || []).filter(i => i.circle === c.id && i.user_id !== S.uid); return pend.length ? `<p class="mute" style="margin:0;font-size:12px">Invited, waiting: ${esc(names(pend.map(i => i.user_id)))}</p>` : ''; })()}</div>
+      <div class="stack" style="gap:10px;border:1.5px dashed #d1d5db;border-radius:18px;padding:14px 16px"><div><p style="margin:0;font-weight:600;font-size:14px">Grow the circle</p><p class="mute" style="margin:2px 0 0;font-size:12px">${S.circleInvOn ? 'Invite friends who are on Wevalla. For anyone else, send' : 'Send'} the invite code <b style="letter-spacing:.08em;color:var(--ink)">${esc(c.code)}</b> by text.</p></div><div class="row" style="gap:8px">${S.circleInvOn ? `<button class="btn s" data-act="circleinvite" data-id="${esc(c.id)}">Invite friends</button>` : ''}<button class="btn dark s" data-act="copy" data-id="${esc(c.code)}">${S.circleInvOn ? 'Copy invite link' : 'Invite'}</button></div>${(() => { const pend = (S.circleInvites || []).filter(i => i.circle === c.id && i.user_id !== S.uid); return pend.length ? `<p class="mute" style="margin:0;font-size:12px">Invited, waiting: ${esc(names(pend.map(i => i.user_id)))}</p>` : ''; })()}</div>
 
       ${c.created_by === S.uid ? `<button class="btn ghost s" style="align-self:flex-start;color:#b91c1c" data-act="delcircle" data-id="${esc(c.id)}">Delete this circle</button>` : `<button class="btn ghost s" style="align-self:flex-start" data-act="leavecircle" data-id="${esc(c.id)}">Leave this circle</button>`}`;
     }
@@ -684,7 +684,7 @@ function walletShops() {
   return [...shops.values()].sort((x, y) => y.total - x.total || y.waiting - x.waiting);
 }
 const money2 = n => '$' + n.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-/* ---------- the Givelo card: a gift balance for each local shop ---------- */
+/* ---------- the Wevalla card: a gift balance for each local shop ---------- */
 const WHY = {cash: 'Gift money can’t be taken out as cash.', online: 'Gift money is for paying in person at the shop.', chain: 'Gift money only works at local businesses.', no_gift_here: 'You don’t have a gift for this shop.', not_open: 'This gift opens on your birthday.', not_enough: 'Not enough gift money left here. Pay the rest another way.', card_off: 'This card is turned off.', wrong_shop: 'This gift is for a different shop.', used_up: 'This gift is all spent.'};
 const zipIn = s => (String(s || '').match(/\b(\d{5})(?:-\d{4})?\b(?!.*\b\d{5}\b)/) || [])[1] || '';
 const cityIn = s => { const p = String(s || '').split(',').map(x => x.trim()); return p.length >= 3 ? p[p.length - 3] : ''; };
@@ -721,7 +721,7 @@ async function showNumber(id) {
 // Before wallet.sql: one summary card of all gift money (not spendable yet).
 function cardFace(left, soon) {
   return `<div style="border-radius:22px;padding:20px;color:#fff;background:linear-gradient(135deg,#111827,#1e3a8a);box-shadow:0 10px 28px rgba(37,99,235,.3);display:flex;flex-direction:column;gap:18px;aspect-ratio:1.586;justify-content:space-between;box-sizing:border-box">
-    <div class="row" style="justify-content:space-between;align-items:flex-start"><img src="wordmark.png" alt="givelo" width="67" height="28" style="display:block;height:28px;width:auto;filter:brightness(0) invert(1)"><span style="font-size:11px;font-weight:700;letter-spacing:.12em;opacity:.85">LOCAL GIFTS</span></div>
+    <div class="row" style="justify-content:space-between;align-items:flex-start"><img src="wordmark.png" alt="wevalla" width="76" height="21" style="display:block;height:21px;width:auto;filter:brightness(0) invert(1)"><span style="font-size:11px;font-weight:700;letter-spacing:.12em;opacity:.85">LOCAL GIFTS</span></div>
     <div><p style="margin:0;font:800 38px/1 'Bricolage Grotesque',sans-serif">${money2(left / 100)}</p><p style="margin:6px 0 0;font-size:13px;opacity:.85">Gift money${soon ? ` · ${money2(soon / 100)} opens later` : ''}</p></div><span></span>
   </div>`;
 }
@@ -758,7 +758,7 @@ function vPayAt(c) {
   return `<div class="sheet" data-act="sheetbg"><div class="pay stack" role="dialog" aria-modal="true" aria-label="Pay at ${esc(s.name)}" style="gap:14px">
     <div class="row" style="justify-content:space-between"><span class="tag" style="font-size:11px">Pay with this gift</span><button type="button" class="btn ghost s" data-act="cancel">Close</button></div>
     <div style="border-radius:22px;padding:20px;color:#fff;background:linear-gradient(135deg,#111827,#1e3a8a);display:flex;flex-direction:column;gap:14px;box-shadow:0 10px 28px rgba(37,99,235,.3)">
-      <div class="row" style="justify-content:space-between;align-items:center"><img src="wordmark.png" alt="givelo" width="60" height="25" style="display:block;height:25px;width:auto;filter:brightness(0) invert(1)"><span style="font-size:11px;font-weight:700;letter-spacing:.12em;opacity:.85">ONLY AT THIS SHOP</span></div>
+      <div class="row" style="justify-content:space-between;align-items:center"><img src="wordmark.png" alt="wevalla" width="68" height="19" style="display:block;height:19px;width:auto;filter:brightness(0) invert(1)"><span style="font-size:11px;font-weight:700;letter-spacing:.12em;opacity:.85">ONLY AT THIS SHOP</span></div>
       <div class="row" style="gap:12px;align-items:center">${thumb(s, 52)}<div style="min-width:0"><b style="display:block;font:700 20px/1.2 'Bricolage Grotesque',sans-serif">${esc(s.name)}</b><span style="font-size:12px;opacity:.85">${esc(s.spot.address || '')}</span></div></div>
       <div><p style="margin:0;font:800 40px/1 'Bricolage Grotesque',sans-serif">${money2((s.given ? s.left : s.soon) / 100)}</p><p style="margin:6px 0 0;font-size:13px;opacity:.85">${s.given ? `left of ${money2(s.given / 100)}` : `Opens ${esc(dayLabel(s.opens))}`}${from !== 'Someone' ? ` · from ${esc(from)}` : ''}</p></div>
       <div class="row" style="justify-content:space-between;align-items:center;gap:8px"><span style="font:600 14px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em">•••• ${live ? esc(b.card_last4 || '····') : '····'}</span><span style="font-size:11px;font-weight:600;background:rgba(255,255,255,.2);border-radius:999px;padding:4px 10px">${s.given && !open ? 'All spent' : live ? (open ? (test ? 'Test card · ready' : 'Ready to tap') : 'Card on') : 'Card not on yet'}</span></div>
@@ -913,7 +913,7 @@ function closePay() {
 const payWays = () => [S.sp && 'Apple Pay, Google Pay, card', S.pp && 'Venmo, PayPal'].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' or $1');
 const payNote = () => {
   const live = S.sp ? S.sp.live : S.pp?.live, ways = [S.sp && 'Apple Pay, Google Pay, card', S.pp && 'Venmo, PayPal'].filter(Boolean).join(', ');
-  if (live) return `You pay Givelo with ${ways}.`;
+  if (live) return `You pay Wevalla with ${ways}.`;
   return `Practice mode: no real money moves.${S.sp ? ' For a test card use 4242 4242 4242 4242, any future date, any 3 digits.' : ''}${S.pp ? ' For Venmo or PayPal, use a sandbox test account.' : ''}`;
 };
 let stLoad = null, ST = null;
@@ -998,7 +998,7 @@ function vShop() {
   let res = '';
   if (S.searching) res = `<p class="mute" style="margin:0">Searching…</p>`;
   else if (S.searchErr) res = `<p class="mute" style="margin:0;color:#b91c1c">${esc(S.searchErr)}</p>`;
-  else if (S.places) res = S.places.length ? `<div class="list">${S.places.map((p, i) => `<div class="row"><div style="flex:1"><b style="display:block;font-weight:600;font-size:15px">${esc(p.name)}</b><span class="mute" style="font-size:12px">${p.type ? esc(p.type) + ' · ' : ''}${p.rating ? esc(p.rating.toFixed(1)) + '★ · ' : ''}${esc(p.address)}</span></div>${S.favMode ? (favsOf(S.uid).some(f => sameSpot(f, p)) ? `<button class="chip" style="cursor:pointer;display:flex;gap:4px;align-items:center" data-act="unfavp" data-id="${i}" title="Tap to remove">${heart(12)} Added</button>` : `<button class="btn line s" style="display:flex;gap:6px;align-items:center" data-act="addfav" data-id="${i}">${heart(14, '#2563eb')} Add</button>`) : `<button class="btn s" data-act="local" data-id="${i}">Treat them</button>`}</div>`).join('')}</div>${S.next ? `<button class="btn line" data-act="moreplaces"${S.loadingMore ? ' disabled' : ''}>${S.loadingMore ? 'Loading…' : 'Load more places'}</button>` : S.places.length >= 8 ? `<p class="mute" style="margin:0;font-size:13px;text-align:center">That's every place Google has for this search. Try another kind of place above, or a nearby town.</p>` : ''}<p class="mute" style="margin:0;font-size:12px">Local businesses only${S.hidden ? ` · ${S.hidden} ${S.hidden === 1 ? 'chain' : 'chains'} hidden` : ''} · Results from Google</p>` : `<p class="mute" style="margin:0">${S.hidden ? 'Only chains came up here, and Givelo shows local businesses only. Try another kind of place, or a nearby town.' : 'No places found. Check the spelling, or change the city.'}</p>`;
+  else if (S.places) res = S.places.length ? `<div class="list">${S.places.map((p, i) => `<div class="row"><div style="flex:1"><b style="display:block;font-weight:600;font-size:15px">${esc(p.name)}</b><span class="mute" style="font-size:12px">${p.type ? esc(p.type) + ' · ' : ''}${p.rating ? esc(p.rating.toFixed(1)) + '★ · ' : ''}${esc(p.address)}</span></div>${S.favMode ? (favsOf(S.uid).some(f => sameSpot(f, p)) ? `<button class="chip" style="cursor:pointer;display:flex;gap:4px;align-items:center" data-act="unfavp" data-id="${i}" title="Tap to remove">${heart(12)} Added</button>` : `<button class="btn line s" style="display:flex;gap:6px;align-items:center" data-act="addfav" data-id="${i}">${heart(14, '#2563eb')} Add</button>`) : `<button class="btn s" data-act="local" data-id="${i}">Treat them</button>`}</div>`).join('')}</div>${S.next ? `<button class="btn line" data-act="moreplaces"${S.loadingMore ? ' disabled' : ''}>${S.loadingMore ? 'Loading…' : 'Load more places'}</button>` : S.places.length >= 8 ? `<p class="mute" style="margin:0;font-size:13px;text-align:center">That's every place Google has for this search. Try another kind of place above, or a nearby town.</p>` : ''}<p class="mute" style="margin:0;font-size:12px">Local businesses only${S.hidden ? ` · ${S.hidden} ${S.hidden === 1 ? 'chain' : 'chains'} hidden` : ''} · Results from Google</p>` : `<p class="mute" style="margin:0">${S.hidden ? 'Only chains came up here, and Wevalla shows local businesses only. Try another kind of place, or a nearby town.' : 'No places found. Check the spelling, or change the city.'}</p>`;
   const pin = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5f6672" stroke-width="2" aria-hidden="true" style="position:absolute;left:16px;top:50%;transform:translateY(-50%)"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>`;
   if (S.favMode) return vFavPick(res, pin);
   const wf = who ? favsOf(who) : [];
@@ -1183,7 +1183,7 @@ function render() {
   document.querySelector('.navsend')?.classList.toggle('on', navTab === 'shop');
   const v = $('#view');
   $('nav').hidden = true;
-  if (S.failed) { v.innerHTML = `<div class="stack"><div class="row" style="gap:10px">${logo()}<h1 style="font-size:24px;white-space:nowrap">Givelo</h1></div><div class="card"><h2>Something went wrong</h2><p class="mute">${esc(S.failed)}</p></div></div>`; return; }
+  if (S.failed) { v.innerHTML = `<div class="stack"><div class="row" style="gap:10px">${logo()}<h1 style="font-size:24px;white-space:nowrap">Wevalla</h1></div><div class="card"><h2>Something went wrong</h2><p class="mute">${esc(S.failed)}</p></div></div>`; return; }
   if (!sb) return;
   if (!S.uid) { v.innerHTML = vSignIn(); return; }
   if (!S.loaded) return;
@@ -1242,7 +1242,7 @@ async function searchPlaces(more) {
     else {
       S.places = j.places || []; S.hidden = j.hidden || 0; S.next = j.next || null;
       // Only local businesses: a chain's name gets a friendly note instead of results.
-      if (j.chain) { S.places = null; S.searchErr = `Givelo only lists local, independent businesses, so ${S.q} isn't here. Try a local spot near them instead.`; }
+      if (j.chain) { S.places = null; S.searchErr = `Wevalla only lists local, independent businesses, so ${S.q} isn't here. Try a local spot near them instead.`; }
     }
   } catch (_) { if (mine !== S.searchSeq) return; if (more) { S.loadingMore = false; flash('Could not load more. Check your connection.'); render(); return; } S.searchErr = 'Search failed. Check your connection.'; S.places = null; }
   S.searching = false; render();
@@ -1411,12 +1411,12 @@ document.addEventListener('click', async e => {
   if (a === 'open') { S.open = id; render(); scrollTo(0, 0); }
   if (a === 'close') { S.open = null; render(); }
   if (a === 'thank') { const g = S.gifts[id]; await act(sb.rpc('thank_gift', {gift: id}), `Thanks sent to ${first(g.from)}.`); }
-  if (a === 'copy') { const txt = `Join my circle on Givelo: ${inviteLink(id)}`; try { await navigator.clipboard.writeText(txt); flash('Invite copied. Paste it in a text.'); } catch (_) { flash('Send this link: ' + inviteLink(id)); } }
+  if (a === 'copy') { const txt = `Join my circle on Wevalla: ${inviteLink(id)}`; try { await navigator.clipboard.writeText(txt); flash('Invite copied. Paste it in a text.'); } catch (_) { flash('Send this link: ' + inviteLink(id)); } }
   if (a === 'befriend') { const f = S.friends[id]; await befriend(id, t.dataset.name || f?.name); }
   if (a === 'unfriend') { const f = S.friends[id]; const nmx = f?.name || nm(id); if (f?.status !== 'accepted' || confirm(`Remove ${nmx} as a friend?`)) await act(sb.from('friendships').delete().eq('a', S.uid < id ? S.uid : id).eq('b', S.uid < id ? id : S.uid), f?.status === 'accepted' ? 'Friend removed.' : 'Request removed.'); }
   if (a === 'moreplaces') { searchPlaces(true); return; }
   if (a === 'clearfind') { S.findQ = ''; S.found = null; render(); return; }
-  if (a === 'copyadd') { const u = S.profiles[S.uid]?.username, l = S.myLink ? `${location.origin}/#friend-${S.myLink}` : `${location.origin}/#add-${u}`; try { await navigator.clipboard.writeText(`Add me on Givelo: ${l}`); flash('Link copied. Paste it in a text.'); } catch (_) { flash('Send this link: ' + l); } }
+  if (a === 'copyadd') { const u = S.profiles[S.uid]?.username, l = S.myLink ? `${location.origin}/#friend-${S.myLink}` : `${location.origin}/#add-${u}`; try { await navigator.clipboard.writeText(`Add me on Wevalla: ${l}`); flash('Link copied. Paste it in a text.'); } catch (_) { flash('Send this link: ' + l); } }
   if (a === 'delcircle') { const c = S.circles[id];
     if (c && confirm(`Delete the ${c.name} circle? Everyone in it is removed from it. Gifts already sent are kept.`)) {
       const r = await sb.from('circles').delete().eq('id', id).select('id');

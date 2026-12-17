@@ -2,7 +2,7 @@
   "name": "happybirthday",
   "private": true,
   "type": "module",
-  "description": "Givelo: a pay-it-forward birthday app. Static page + Vercel functions + Supabase.",
+  "description": "Wevalla: a pay-it-forward birthday app. Static page + Vercel functions + Supabase.",
   "engines": {
     "node": ">=20"
   },

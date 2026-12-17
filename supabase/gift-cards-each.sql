@@ -1,4 +1,4 @@
--- Every gift gets its own Givelo card: a tap on a gift's card can only use that one gift.
+-- Every gift gets its own Wevalla card: a tap on a gift's card can only use that one gift.
 -- Run once in Supabase: SQL Editor -> New query -> paste -> Run. Safe to run again.
 -- Needs wallet.sql to have been run first.
 

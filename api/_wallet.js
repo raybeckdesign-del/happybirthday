@@ -1,4 +1,4 @@
-// The Givelo card's rules: a gift balance only pays at the shop it was given for.
+// The Wevalla card's rules: a gift balance only pays at the shop it was given for.
 // decide() looks at what the card network says about a purchase (shop name, city, zip, kind of
 // business, in person or online) and the person's balances, and picks the balances to use.
 // The database (card_hold in supabase/wallet.sql) then takes the money, all or nothing.

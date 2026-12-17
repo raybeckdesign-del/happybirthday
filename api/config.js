@@ -18,7 +18,7 @@ export default function handler(req, res) {
     ? { clientId: process.env.PAYPAL_CLIENT_ID.replace(/\s+/g, ''), live: process.env.PAYPAL_ENV === 'live' } : null;
   // Real brand gift cards need payments set up too, since a card is bought only after someone pays.
   const cards = paypal && cardsOn() ? { live: cardsLive() } : null;
-  // The Givelo card: test purchases work as soon as the server key is in; the real card needs Stripe.
+  // The Wevalla card: test purchases work as soon as the server key is in; the real card needs Stripe.
   // Apple Pay, Google Pay and card through Stripe. The publishable key is public by design.
   const stripePay = process.env.SUPABASE_SERVICE_KEY && stripePayOn()
     ? { key: String(process.env.STRIPE_PUBLISHABLE_KEY).trim(), live: stripeLive() } : null;

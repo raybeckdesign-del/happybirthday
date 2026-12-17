@@ -1,4 +1,4 @@
--- Givelo card: gift balances that only work at the shop they were given for.
+-- Wevalla card: gift balances that only work at the shop they were given for.
 -- Run once in Supabase: SQL Editor -> New query -> paste -> Run. Safe to run again.
 -- Needs payments.sql (paid_at) and group-gifts.sql (pots, chips) to have been run first.
 
@@ -195,7 +195,7 @@ begin
     end if;
   end loop;
   update card_auths set held_cents = held_cents + (p_cents - left_) where id = p_auth;
-  return p_cents - left_;   -- anything not covered is paid by Givelo
+  return p_cents - left_;   -- anything not covered is paid by Wevalla
 end $$;
 revoke all on function public.card_hold(text, uuid, int, uuid[], jsonb, boolean, text) from public, anon, authenticated;
 revoke all on function public.card_release(text, int) from public, anon, authenticated;

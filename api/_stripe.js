@@ -1,4 +1,4 @@
-// Stripe calls for the Givelo card (Stripe Issuing). The secret key stays on the server:
+// Stripe calls for the Wevalla card (Stripe Issuing). The secret key stays on the server:
 // STRIPE_SECRET_KEY (sk_test_... while testing) and STRIPE_ISSUING_WEBHOOK_SECRET (whsec_...) in Vercel.
 import crypto from 'node:crypto';
 
@@ -25,7 +25,7 @@ export async function stripe(path, params, method = 'POST', extra = {}) {
   if (!r.ok) {
     let msg = String(data?.error?.message || `Stripe error ${r.status}`);
     // Don't show members Stripe's setup links; say it plainly instead.
-    if (/set up to use Issuing|FinancialAccount .* status is pending/i.test(msg)) msg = 'Givelo cards aren’t switched on yet. Please try again later.';
+    if (/set up to use Issuing|FinancialAccount .* status is pending/i.test(msg)) msg = 'Wevalla cards aren’t switched on yet. Please try again later.';
     throw Object.assign(new Error(msg.slice(0, 200)), { tell: true });
   }
   return data;

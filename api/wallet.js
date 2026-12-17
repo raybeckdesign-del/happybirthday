@@ -1,4 +1,4 @@
-// The Givelo card, from the app. Every gift has its own card (Stripe Issuing, virtual):
+// The Wevalla card, from the app. Every gift has its own card (Stripe Issuing, virtual):
 //   card       - save who you are to the card company (once), and turn on a gift's card
 //   giftcard   - turn on one gift's card once you're set up
 //   reveal     - lets Stripe.js show a gift card's number to its owner
@@ -68,7 +68,7 @@ export default async function handler(req, res) {
 
     // Set up once (who you are to the card company), and turn on a gift's own card.
     if (b.action === 'card') {
-      if (!stripeOn()) return res.status(400).json({ error: 'The Givelo card is coming soon.' });
+      if (!stripeOn()) return res.status(400).json({ error: 'The Wevalla card is coming soon.' });
       const [have] = await db(`wallet_cards?user_id=eq.${user.id}&select=cardholder,status`);
       let holder = have?.cardholder;
       if (!holder) {
@@ -95,7 +95,7 @@ export default async function handler(req, res) {
     }
 
     if (b.action === 'giftcard') {
-      if (!stripeOn()) return res.status(400).json({ error: 'The Givelo card is coming soon.' });
+      if (!stripeOn()) return res.status(400).json({ error: 'The Wevalla card is coming soon.' });
       const [have] = await db(`wallet_cards?user_id=eq.${user.id}&select=cardholder`);
       if (!have?.cardholder) return res.status(400).json({ error: 'Set up your card details first.' });
       return res.status(200).json(await giftCard(user, b.balance, have.cardholder));

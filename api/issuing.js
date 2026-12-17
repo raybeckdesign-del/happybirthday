@@ -1,4 +1,4 @@
-// Stripe calls this when someone taps their Givelo card at a counter, and we answer yes or no
+// Stripe calls this when someone taps their Wevalla card at a counter, and we answer yes or no
 // within 2 seconds. It also hears about canceled purchases, final amounts (tips) and refunds,
 // so the gift balances stay right. In Stripe: Developers -> Webhooks -> add this address
 // (https://<your app>/api/issuing) with the events issuing_authorization.request,

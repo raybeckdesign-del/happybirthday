@@ -1,4 +1,4 @@
--- Givelo database setup.
+-- Wevalla database setup.
 -- Run this once in Supabase: SQL Editor -> New query -> paste all of this -> Run.
 -- Safe to run again: it only creates what is missing and replaces the rules.
 
@@ -686,7 +686,7 @@ alter table public.chain_counts enable row level security;
 revoke all on public.chain_counts from anon, authenticated;
 grant select, insert, update, delete on public.chain_counts to service_role;
 
--- Givelo card: gift balances that only work at the shop they were given for.
+-- Wevalla card: gift balances that only work at the shop they were given for.
 -- Run once in Supabase: SQL Editor -> New query -> paste -> Run. Safe to run again.
 -- Needs payments.sql (paid_at) and group-gifts.sql (pots, chips) to have been run first.
 
@@ -883,7 +883,7 @@ begin
     end if;
   end loop;
   update card_auths set held_cents = held_cents + (p_cents - left_) where id = p_auth;
-  return p_cents - left_;   -- anything not covered is paid by Givelo
+  return p_cents - left_;   -- anything not covered is paid by Wevalla
 end $$;
 revoke all on function public.card_hold(text, uuid, int, uuid[], jsonb, boolean, text) from public, anon, authenticated;
 revoke all on function public.card_release(text, int) from public, anon, authenticated;
@@ -1002,7 +1002,7 @@ drop trigger if exists birthday_lock on public.profiles;
 create trigger birthday_lock before insert or update on public.profiles
   for each row execute function public.birthday_lock();
 
--- Every gift gets its own Givelo card: a tap on a gift's card can only use that one gift.
+-- Every gift gets its own Wevalla card: a tap on a gift's card can only use that one gift.
 -- Run once in Supabase: SQL Editor -> New query -> paste -> Run. Safe to run again.
 -- Needs wallet.sql to have been run first.
 

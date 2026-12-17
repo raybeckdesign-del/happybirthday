@@ -12,7 +12,7 @@ export async function createIntent(db, user, kind, id, owed) {
   const pi = await stripe('payment_intents', {
     amount: cents, currency: 'usd',
     automatic_payment_methods: { enabled: true },
-    description: `Givelo: ${owed.label}`.slice(0, 200),
+    description: `Wevalla: ${owed.label}`.slice(0, 200),
     statement_descriptor_suffix: 'GIFT',
     metadata: { kind, ref: id, user: user.id },
   });

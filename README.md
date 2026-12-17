@@ -1,4 +1,4 @@
-# Givelo
+# Wevalla
 
 A circle where everyone is remembered. People form circles with family, friends or coworkers, see whose birthday is coming up, claim it ("I've got this one"), send a small gift with a note, and pass a gift they receive on to the next person, building friend chains.
 
@@ -124,10 +124,10 @@ Run `supabase/celebrate.sql` once in the Supabase SQL editor (it is also in `sch
 - **Birthday celebration**: on your birthday the app opens a celebration screen once (confetti, who celebrated you, at which local shops). It stays on Home for 3 days, and lives at `#party`.
 - **Community pulse**: `community_pulse()` (monthly totals per town) is in the database but no longer shown on Home.
 
-## The Givelo card (gift money that only works at the shop)
+## The Wevalla card (gift money that only works at the shop)
 
 Every paid gift for a local shop becomes a **balance** for that shop (`balances` table). My gifts shows
-"$X left of $Y" per shop. When the person pays at the counter with their Givelo card, Stripe asks
+"$X left of $Y" per shop. When the person pays at the counter with their Wevalla card, Stripe asks
 `/api/issuing` in real time, and the payment is approved only if:
 
 - it is in person (not online), not cash, an ATM, a money transfer or gambling;
@@ -145,7 +145,7 @@ Tips, refunds and canceled payments adjust the balance automatically.
    `STRIPE_SECRET_KEY` (starts with `sk_test_`). In Stripe → Developers → Webhooks, add the endpoint
    `https://YOUR-SITE/api/issuing` with events `issuing_authorization.request`,
    `issuing_authorization.updated` and `issuing_transaction.created`, then copy its signing secret into
-   Vercel as `STRIPE_ISSUING_WEBHOOK_SECRET`. Redeploy. My gifts then shows "Get your Givelo card".
+   Vercel as `STRIPE_ISSUING_WEBHOOK_SECRET`. Redeploy. My gifts then shows "Get your Wevalla card".
 3. Adding the card to Apple Pay / Google Pay with one tap needs a phone app (Stripe "push provisioning");
    until then the card number can be added to the wallet by hand.
 
@@ -176,9 +176,9 @@ however many people add money.
 
 ## Invite friends to a circle
 
-Run `supabase/circle-invites.sql` once. In a circle, **Invite friends** lists your Givelo friends; the ones
+Run `supabase/circle-invites.sql` once. In a circle, **Invite friends** lists your Wevalla friends; the ones
 you pick get a notification and a card on Home with **Join** or **No thanks** (joining shares their
-birthday with the circle, so they say yes first). The invite code is still there for people not on Givelo.
+birthday with the circle, so they say yes first). The invite code is still there for people not on Wevalla.
 
 ## Circle chat, group photo and name
 Run `supabase/circle-chat.sql` once. Each circle gets a group chat (only people in the circle can read
@@ -196,7 +196,7 @@ Supabase Table Editor (the server is still allowed to).
 
 ## Apple Pay, Google Pay and card (Stripe)
 The pay screen shows Apple Pay / Google Pay and "Pay with card" (Stripe), next to Venmo and PayPal.
-Money lands in your Stripe balance, the same account that pays shops for the Givelo card.
+Money lands in your Stripe balance, the same account that pays shops for the Wevalla card.
 In Vercel add `STRIPE_SECRET_KEY` (sk_test_...) and `STRIPE_PUBLISHABLE_KEY` (pk_test_...), then redeploy.
 For Apple Pay, add your domain in Stripe: Settings -> Payment methods -> Payment method domains.
 Add `payment_intent.succeeded` to the Stripe webhook at `/api/issuing` so a payment still counts if

@@ -102,6 +102,16 @@ const givers = g => { const cs = g.pot ? chipsOf(g.pot) : []; return cs.length ?
 const names = uids => { const n = uids.map(first); return n.length < 2 ? n[0] || 'Someone' : n.slice(0, -1).join(', ') + ' and ' + n.at(-1); };
 const fmtCode = c => String(c || '').match(/.{1,4}/g)?.join(' ') || '';
 const openPots = () => Object.values(S.pots).filter(p => !p.gift && p.to !== S.uid && S.profiles[p.to]).sort(byTime);
+// Phones open their own share menu (Messages, WhatsApp…); computers copy the link instead.
+const canShare = () => typeof navigator.share === 'function' && matchMedia('(pointer: coarse)').matches;
+async function shareLink(text, url) {
+  if (canShare()) {
+    try { await navigator.share({title: 'Wevalla', text, url}); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); flash('Link copied. Paste it in a text to your friend.'); }
+  catch (_) { flash('Send this link: ' + url); }
+}
 const inviteLink = code => `${location.origin}/#join-${code}`;
 
 /* ---------- data ---------- */
@@ -524,7 +534,7 @@ function vFind() {
   ${foundList()}
   ${asks.length ? `<div class="list">${asks.map(f => `<div class="row"><div style="flex:1"><b style="display:block;font-weight:600;font-size:15px">${esc(f.name)}</b><span class="mute" style="font-size:12px">wants to be friends</span></div><button class="btn s" data-act="befriend" data-id="${esc(f.uid)}">Accept</button><button class="btn ghost s" data-act="unfriend" data-id="${esc(f.uid)}">Decline</button></div>`).join('')}</div>` : ''}
   ${sent.length ? `<p class="mute" style="margin:0;font-size:13px">Waiting on: ${sent.map(f => esc(f.name.split(' ')[0])).join(', ')}</p>` : ''}
-  ${link ? `<div class="row" style="border:1.5px dashed #d1d5db;border-radius:18px;padding:14px 16px"><div style="flex:1"><p style="margin:0;font-weight:600;font-size:14px">You're @${esc(me.username)}</p><p class="mute" style="margin:2px 0 0;font-size:12px">Text your add-me link to anyone. One tap and you're friends.</p></div><button class="btn dark s" data-act="copyadd">Copy link</button></div>`
+  ${link ? `<div class="row" style="border:1.5px dashed #d1d5db;border-radius:18px;padding:14px 16px;gap:12px"><div style="flex:1;min-width:0"><p style="margin:0;font-weight:600;font-size:14px">Invite friends to Wevalla</p><p class="mute" style="margin:2px 0 0;font-size:12px">Send them a link. When they open it, you're friends right away.</p><p class="mute" style="margin:4px 0 0;font-size:12px">Already on Wevalla? They can search <b style="color:var(--ink)">@${esc(me.username)}</b>.</p></div><button class="btn dark s" data-act="copyadd" style="display:inline-flex;align-items:center;gap:6px;flex:none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v13"/></svg>${canShare() ? 'Invite' : 'Copy link'}</button></div>`
     : `<a href="#me" class="mute" style="font-size:13px">Pick a username so friends can find you</a>`}</div>`;
 }
 /* ---------- circle chat, group photo and name ---------- */
@@ -622,7 +632,7 @@ function vCircle() {
       h += `${circleHead(c, mem, soonN)}
       ${ps.length ? `<div class="list">${ps.map(rowP).join('')}</div>` : `<p class="mute" style="margin:0;font-size:14px">Nobody else is here yet. Invite people below.</p>`}
       ${S.chatOn ? chatBox(c) : ''}
-      <div class="stack" style="gap:10px;border:1.5px dashed #d1d5db;border-radius:18px;padding:14px 16px"><div><p style="margin:0;font-weight:600;font-size:14px">Grow the circle</p><p class="mute" style="margin:2px 0 0;font-size:12px">${S.circleInvOn ? 'Invite friends who are on Wevalla. For anyone else, send' : 'Send'} the invite code <b style="letter-spacing:.08em;color:var(--ink)">${esc(c.code)}</b> by text.</p></div><div class="row" style="gap:8px">${S.circleInvOn ? `<button class="btn s" data-act="circleinvite" data-id="${esc(c.id)}">Invite friends</button>` : ''}<button class="btn dark s" data-act="copy" data-id="${esc(c.code)}">${S.circleInvOn ? 'Copy invite link' : 'Invite'}</button></div>${(() => { const pend = (S.circleInvites || []).filter(i => i.circle === c.id && i.user_id !== S.uid); return pend.length ? `<p class="mute" style="margin:0;font-size:12px">Invited, waiting: ${esc(names(pend.map(i => i.user_id)))}</p>` : ''; })()}</div>
+      <div class="stack" style="gap:10px;border:1.5px dashed #d1d5db;border-radius:18px;padding:14px 16px"><div><p style="margin:0;font-weight:600;font-size:14px">Add people to ${esc(c.name)}</p><p class="mute" style="margin:2px 0 0;font-size:12px">${S.circleInvOn ? 'Pick friends already on Wevalla, or send a link to anyone else.' : 'Send a link to anyone you want in the circle.'}</p></div><div class="row" style="gap:8px;flex-wrap:wrap">${S.circleInvOn ? `<button class="btn s" data-act="circleinvite" data-id="${esc(c.id)}">Add friends</button>` : ''}<button class="btn dark s" data-act="copy" data-id="${esc(c.code)}" style="display:inline-flex;align-items:center;gap:6px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v13"/></svg>${canShare() ? 'Send a link' : 'Copy link'}</button></div><p class="mute" style="margin:0;font-size:11px">Or they can tap Join a circle and enter <b style="letter-spacing:.08em;color:var(--ink)">${esc(c.code)}</b>.</p>${(() => { const pend = (S.circleInvites || []).filter(i => i.circle === c.id && i.user_id !== S.uid); return pend.length ? `<p class="mute" style="margin:0;font-size:12px">Invited, waiting: ${esc(names(pend.map(i => i.user_id)))}</p>` : ''; })()}</div>
 
       ${c.created_by === S.uid ? `<button class="btn ghost s" style="align-self:flex-start;color:#b91c1c" data-act="delcircle" data-id="${esc(c.id)}">Delete this circle</button>` : `<button class="btn ghost s" style="align-self:flex-start" data-act="leavecircle" data-id="${esc(c.id)}">Leave this circle</button>`}`;
     }
@@ -1411,12 +1421,12 @@ document.addEventListener('click', async e => {
   if (a === 'open') { S.open = id; render(); scrollTo(0, 0); }
   if (a === 'close') { S.open = null; render(); }
   if (a === 'thank') { const g = S.gifts[id]; await act(sb.rpc('thank_gift', {gift: id}), `Thanks sent to ${first(g.from)}.`); }
-  if (a === 'copy') { const txt = `Join my circle on Wevalla: ${inviteLink(id)}`; try { await navigator.clipboard.writeText(txt); flash('Invite copied. Paste it in a text.'); } catch (_) { flash('Send this link: ' + inviteLink(id)); } }
+  if (a === 'copy') { const c = Object.values(S.circles).find(x => x.code === id); await shareLink(`Join ${c ? `"${c.name}"` : 'my circle'} on Wevalla, so we never miss each other's birthdays 🎉`, inviteLink(id)); }
   if (a === 'befriend') { const f = S.friends[id]; await befriend(id, t.dataset.name || f?.name); }
   if (a === 'unfriend') { const f = S.friends[id]; const nmx = f?.name || nm(id); if (f?.status !== 'accepted' || confirm(`Remove ${nmx} as a friend?`)) await act(sb.from('friendships').delete().eq('a', S.uid < id ? S.uid : id).eq('b', S.uid < id ? id : S.uid), f?.status === 'accepted' ? 'Friend removed.' : 'Request removed.'); }
   if (a === 'moreplaces') { searchPlaces(true); return; }
   if (a === 'clearfind') { S.findQ = ''; S.found = null; render(); return; }
-  if (a === 'copyadd') { const u = S.profiles[S.uid]?.username, l = S.myLink ? `${location.origin}/#friend-${S.myLink}` : `${location.origin}/#add-${u}`; try { await navigator.clipboard.writeText(`Add me on Wevalla: ${l}`); flash('Link copied. Paste it in a text.'); } catch (_) { flash('Send this link: ' + l); } }
+  if (a === 'copyadd') { const u = S.profiles[S.uid]?.username, l = S.myLink ? `${location.origin}/#friend-${S.myLink}` : `${location.origin}/#add-${u}`; await shareLink(`Let's be friends on Wevalla, so we never miss each other's birthdays 🎂`, l); }
   if (a === 'delcircle') { const c = S.circles[id];
     if (c && confirm(`Delete the ${c.name} circle? Everyone in it is removed from it. Gifts already sent are kept.`)) {
       const r = await sb.from('circles').delete().eq('id', id).select('id');

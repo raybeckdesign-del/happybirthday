@@ -1421,12 +1421,12 @@ document.addEventListener('click', async e => {
   if (a === 'open') { S.open = id; render(); scrollTo(0, 0); }
   if (a === 'close') { S.open = null; render(); }
   if (a === 'thank') { const g = S.gifts[id]; await act(sb.rpc('thank_gift', {gift: id}), `Thanks sent to ${first(g.from)}.`); }
-  if (a === 'copy') { const c = Object.values(S.circles).find(x => x.code === id); await shareLink(`Join ${c ? `"${c.name}"` : 'my circle'} on Wevalla, so we never miss each other's birthdays 🎉`, inviteLink(id)); }
+  if (a === 'copy') { const c = Object.values(S.circles).find(x => x.code === id); await shareLink(`Join ${c ? `"${c.name}"` : 'my circle'} on Wevalla`, inviteLink(id)); }
   if (a === 'befriend') { const f = S.friends[id]; await befriend(id, t.dataset.name || f?.name); }
   if (a === 'unfriend') { const f = S.friends[id]; const nmx = f?.name || nm(id); if (f?.status !== 'accepted' || confirm(`Remove ${nmx} as a friend?`)) await act(sb.from('friendships').delete().eq('a', S.uid < id ? S.uid : id).eq('b', S.uid < id ? id : S.uid), f?.status === 'accepted' ? 'Friend removed.' : 'Request removed.'); }
   if (a === 'moreplaces') { searchPlaces(true); return; }
   if (a === 'clearfind') { S.findQ = ''; S.found = null; render(); return; }
-  if (a === 'copyadd') { const u = S.profiles[S.uid]?.username, l = S.myLink ? `${location.origin}/#friend-${S.myLink}` : `${location.origin}/#add-${u}`; await shareLink(`Let's be friends on Wevalla, so we never miss each other's birthdays 🎂`, l); }
+  if (a === 'copyadd') { const u = S.profiles[S.uid]?.username, l = S.myLink ? `${location.origin}/#friend-${S.myLink}` : `${location.origin}/#add-${u}`; await shareLink(`Let's be friends on Wevalla`, l); }
   if (a === 'delcircle') { const c = S.circles[id];
     if (c && confirm(`Delete the ${c.name} circle? Everyone in it is removed from it. Gifts already sent are kept.`)) {
       const r = await sb.from('circles').delete().eq('id', id).select('id');

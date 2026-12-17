@@ -248,7 +248,7 @@ async function joinCode(code) {
 /* ---------- views ---------- */
 function vSignIn() {
   return `<div class="stack"><div class="row" style="gap:10px">${logo()}<div><p class="mute" style="margin:0">Welcome to</p><h1>Wevalla</h1></div></div>
-  <div class="hero"><p class="tag" style="color:#eef4ff">A circle where everyone is remembered</p><h2 style="font-size:22px">Look after each other's birthdays, and pass kindness on.</h2><p class="sub">Someone thinks of you, you pass it on, and the chain keeps growing.</p></div>
+  <div class="hero"><p class="tag" style="color:#eef4ff">A circle where everyone is remembered</p><h2 style="font-size:22px">Gift the people you love at local shops, and pass kindness on.</h2><p class="sub">Someone thinks of you, you pass it on, and the chain keeps growing.</p></div>
   ${S.auth === 'sent' ? `<div class="card stack" style="gap:8px"><h2>Check your email</h2><p class="mute" style="margin:0;font-size:15px">We sent a sign-in link to <b>${esc(S.email)}</b>. Open it on this device to continue.</p><button class="btn ghost s" style="align-self:flex-start" data-act="restart">Use a different email</button></div>`
   : `<form class="stack" data-form="signin"><div><label for="em">Your email</label><input id="em" name="email" type="email" required autocomplete="email" inputmode="email" value="${esc(S.email)}"></div>
     <button class="btn">Send me a sign-in link</button><p class="mute" style="margin:0">No password. We email you a link each time you sign in on a new device.</p></form>`}
@@ -339,7 +339,7 @@ function pushCard() {
   const body = S.push === 'unsupported'
     ? (isIOS() ? 'On iPhone: tap the Share button, then <b>Add to Home Screen</b>. Open Wevalla from your Home Screen, then come back here to turn notifications on.' : 'This browser can\'t show notifications. Try Chrome or Safari, or add the app to your Home Screen.')
     : S.push === 'blocked' ? 'Notifications are blocked for this app. Turn them on in your phone or browser settings, then come back.'
-    : 'Get a notification when someone in your circle gets a gift, so you never miss a birthday.';
+    : 'Get a notification when you get a gift, or when someone in your circle does.';
   return `<div class="card stack" style="gap:10px;background:#e8f0fe"><b style="font-weight:600">Turn on notifications</b><p style="margin:0;font-size:14px">${body}</p>${S.push === 'off' ? `<button class="btn" data-act="pushon">Turn on notifications</button>` : ''}</div>`;
 }
 function vNotes() {
@@ -435,7 +435,7 @@ function vParty() {
       <div class="card" style="padding:12px 6px"><b style="display:block;font-size:24px;color:#15803d">$${total}</b><span class="mute" style="font-size:12px">to spend</span></div></div>
     <div>${gs.map(row).join('')}</div>`
     : `<div class="card" style="text-align:center"><p style="margin:0">Your people's gifts show up here as they arrive.</p></div>`}
-  <a class="btn" href="#wallet" style="display:grid;place-items:center;text-decoration:none">See my Birthday Wallet</a>
+  <a class="btn" href="#wallet" style="display:grid;place-items:center;text-decoration:none">See my gifts</a>
   ${gs.length ? `<button class="btn line" data-act="send">Pass it on: celebrate someone</button>` : ''}
   <p class="mute" style="margin:0;text-align:center;font-size:13px">Every gift here is spent at a local business.</p></div>`;
 }
@@ -491,7 +491,7 @@ function vHome() {
   const owe = S.payOn ? toPay() : [];
   const sch = scheduled();
   if (sch.length && onHome('sched')) h += schedCard(sch, true);
-  if (S.push === 'off' && !store('hb-push-later')) h += `<div class="card row" style="gap:12px;background:#e8f0fe"><span style="flex:1;font-size:14px"><b style="display:block;font-weight:600">Never miss a birthday</b>Get a notification when someone in your circle gets a gift.</span><span class="stack" style="gap:6px"><button class="btn s" data-act="pushon">Turn on</button><button class="btn ghost s" data-act="pushlater">Not now</button></span></div>`;
+  if (S.push === 'off' && !store('hb-push-later')) h += `<div class="card row" style="gap:12px;background:#e8f0fe"><span style="flex:1;font-size:14px"><b style="display:block;font-weight:600">Never miss a moment</b>Get a notification when someone in your circle gets a gift.</span><span class="stack" style="gap:6px"><button class="btn s" data-act="pushon">Turn on</button><button class="btn ghost s" data-act="pushlater">Not now</button></span></div>`;
   if (owe.length && onHome('topay')) h += toPayCard(owe, true);
   h += `<div><h2 style="margin-bottom:4px">Birthdays coming up</h2>${ps.length ? `<div class="list">${ps.slice(0, 8).map(rowP).join('')}</div>` : `<p class="mute">No one yet. <a href="#circle">Find friends</a></p>`}</div>`;
   return h + `</div>`;
@@ -514,7 +514,7 @@ function vGift(g) {
   if (g.to !== S.uid) return h + `</div>`;
   if (!g.thanked) return h + `<button class="btn dark" data-act="thank" data-id="${esc(g.id)}">Say thank you to ${esc(names(from))}</button></div>`;
   h += `<div style="border-radius:24px;border:1.5px solid var(--vio);padding:20px;display:flex;flex-direction:column;gap:14px"><p class="mute" style="margin:0;font-size:13px">Thanks sent. This gift is part of a chain:</p>${chainLine(gs, !!next)}`;
-  if (next) h += `<h2 style="font-size:20px">Pass it on?</h2><p class="mute" style="margin:0;font-size:14px">${next.claim ? `Think of ${esc(first(next.uid))}, whose birthday is ${esc(when(next.n))}.` : `${esc(first(next.uid))}'s birthday is ${esc(when(next.n))}, and nobody in your ${esc(placeName(next.circle))} has it covered yet.`}</p>
+  if (next) h += `<h2 style="font-size:20px">Pass it on?</h2><p class="mute" style="margin:0;font-size:14px">${next.n.days > 30 ? `Brighten ${esc(first(next.uid))}'s day with a little something from a local shop.` : next.claim ? `Think of ${esc(first(next.uid))}, whose birthday is ${esc(when(next.n))}.` : `${esc(first(next.uid))}'s birthday is ${esc(when(next.n))}, and nobody in your ${esc(placeName(next.circle))} has it covered yet.`}</p>
     <button class="btn" data-act="send" data-id="${esc(next.uid)}" data-chain="${esc(gs[0]?.chain || g.chain)}">Pass it on to ${esc(first(next.uid))}</button>`;
   else h += `<p class="mute" style="margin:0">Invite more people to your circle to pass it on.</p>`;
   return h + `<button class="btn ghost" data-act="close">Maybe later, and that's okay</button></div></div>`;
@@ -643,7 +643,7 @@ function vCircle() {
       ${c.created_by === S.uid ? `<button class="btn ghost s" style="align-self:flex-start;color:#b91c1c" data-act="delcircle" data-id="${esc(c.id)}">Delete this circle</button>` : `<button class="btn ghost s" style="align-self:flex-start" data-act="leavecircle" data-id="${esc(c.id)}">Leave this circle</button>`}`;
     }
   }
-  h += `<h2>Circles</h2><p class="mute" style="margin:0;font-size:14px">A circle is a family, friend group or team that looks after each other's birthdays.</p>
+  h += `<h2>Circles</h2><p class="mute" style="margin:0;font-size:14px">A circle is a family, friend group or team. Everyone in it sees each other's birthdays and can gift each other any time.</p>
   <div class="gifts"><button class="gift" aria-pressed="${S.circleAct === 'join'}" data-act="circleact" data-id="join"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block;margin-bottom:6px"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>Join a circle<small>With a code</small></button><button class="gift" aria-pressed="${S.circleAct === 'start'}" data-act="circleact" data-id="start"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block;margin-bottom:6px"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Start a circle<small>For your group</small></button>${S.potsOff ? '' : `<button class="gift" data-act="groupgift"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block;margin-bottom:6px"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8c-2-4-6-4-6-1.5S9 8 12 8zm0 0c2-4 6-4 6-1.5S15 8 12 8z"/></svg>Group gift<small>Friends add money</small></button>`}</div>
   ${S.circleAct === 'join' ? `<form class="card stack" data-form="join" style="gap:10px"><h2>Join a circle</h2><div><label for="jc">Invite code</label><input id="jc" name="code" required maxlength="8" autocomplete="off" style="text-transform:uppercase"></div><button class="btn">Join</button></form>` : ''}
   ${S.circleAct === 'start' ? `<form class="card stack" data-form="circle" style="gap:10px"><h2>Start a circle</h2><div><label for="cn">Circle name</label><input id="cn" name="name" required maxlength="32" placeholder="Family, Friends, Work…"></div><button class="btn">Start circle</button></form>` : ''}</div>`;
@@ -684,7 +684,7 @@ function giftCard(g) {
     <div class="row" style="justify-content:space-between;gap:8px;align-items:flex-end"><span style="font-size:13px">From ${esc(names(from))}</span>${isCard(g) ? `<span style="font-size:12px;font-weight:600;opacity:.9">${S.cards[g.id]?.status === 'ready' ? 'Tap to use' : ''}</span>` : g.code ? `<span style="font:600 13px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em;opacity:.9">${esc(fmtCode(g.code))}</span>` : ''}</div>
   </button>`;
 }
-// Birthday Wallet: one total, and a balance for each local shop people sent money for.
+// My gifts: one total, and a balance for each local shop people sent money for.
 // For now a balance is everything received; spending at the shop with one card comes later.
 function walletShops() {
   const shops = new Map();

@@ -1,6 +1,6 @@
 # Wevalla
 
-A circle where everyone is remembered. People form circles with family, friends or coworkers, see whose birthday is coming up, claim it ("I've got this one"), send a small gift with a note, and pass a gift they receive on to the next person, building friend chains.
+Local gifting for the people you love, any day, for any reason. People form circles with family, friends or coworkers, send a small gift from a local shop, see whose birthday is coming up, claim it ("I've got this one"), send a small gift with a note, and pass a gift they receive on to the next person, building friend chains.
 
 Local businesses are found by zip code through Google Places. The sender chooses a business and an amount ("$20 to spend at Blue Door Cafe"). Businesses never have to sign up. In this early version gifts are promises with a note: no money moves yet.
 
@@ -113,7 +113,7 @@ Searches ask Google for each place's website, which Google bills at a higher tie
 
 Group gifts have no goal. Friends add what they like; the card shows the running total and who added what.
 When someone adds money, the person who started it and everyone who already added get a notification
-("Ray added $20 to Jacqui's birthday gift"). Run `supabase/group-adds.sql` once in Supabase for those notifications.
+("Ray added $20 to Jacqui's group gift"). Run `supabase/group-adds.sql` once in Supabase for those notifications.
 
 ## Birthdays + local, together
 

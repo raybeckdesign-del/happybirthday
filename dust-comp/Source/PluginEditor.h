@@ -25,7 +25,7 @@ private:
 class Knob final : public juce::Component
 {
 public:
-    Knob (MuCrushProcessor&, const char* id, juce::String caption);
+    Knob (DustCompProcessor&, const char* id, juce::String caption);
     void paint (juce::Graphics&) override;
     void resized() override;
 
@@ -39,7 +39,7 @@ class Panel final : public juce::Component, private juce::Timer
 {
 public:
     static constexpr int width = 960, height = 460;
-    explicit Panel (MuCrushProcessor&);
+    explicit Panel (DustCompProcessor&);
     ~Panel() override;
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -47,7 +47,7 @@ public:
 private:
     void timerCallback() override;
 
-    MuCrushProcessor& processor;
+    DustCompProcessor& processor;
     PanelLook look;
     ReductionMeter meter;
     juce::ComboBox preset, stereo;
@@ -57,13 +57,13 @@ private:
     juce::Rectangle<int> peakArea { 838, 24, 98, 26 };
 };
 
-class MuCrushEditor final : public juce::AudioProcessorEditor
+class DustCompEditor final : public juce::AudioProcessorEditor
 {
 public:
-    explicit MuCrushEditor (MuCrushProcessor&);
+    explicit DustCompEditor (DustCompProcessor&);
     void resized() override;
 
 private:
     Panel panel;
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MuCrushEditor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DustCompEditor)
 };

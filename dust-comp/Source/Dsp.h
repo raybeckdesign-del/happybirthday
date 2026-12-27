@@ -1,5 +1,5 @@
 #pragma once
-// MuCrush signal path. Framework-free so it can be tested on its own.
+// DUST COMP signal path. Framework-free so it can be tested on its own.
 //
 //   in -> input gain -> vari-mu compressor (feedback) -> tube stage -+-> main level --+-> (+) -> mix -> out
 //                                                                    +-> distortion --+
@@ -10,7 +10,7 @@
 #include <array>
 #include <cmath>
 
-namespace mucrush
+namespace dustcomp
 {
 inline double dbToGain (double db) { return std::exp (db * 0.11512925464970229); }
 inline double gainToDb (double g)  { return 8.685889638065037 * std::log (std::max (g, 1.0e-9)); }
@@ -238,4 +238,4 @@ private:
     std::array<double, 2> meter {};
     double fs = 48000, smooth = 0, toneCoeff = 1;
 };
-} // namespace mucrush
+} // namespace dustcomp

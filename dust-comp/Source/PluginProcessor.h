@@ -3,10 +3,10 @@
 #include <juce_dsp/juce_dsp.h>
 #include "Dsp.h"
 
-class MuCrushProcessor final : public juce::AudioProcessor
+class DustCompProcessor final : public juce::AudioProcessor
 {
 public:
-    MuCrushProcessor();
+    DustCompProcessor();
 
     void prepareToPlay (double, int) override;
     void releaseResources() override {}
@@ -20,7 +20,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override { return "MuCrush"; }
+    const juce::String getName() const override { return "DUST COMP"; }
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override { return 0; }
@@ -43,12 +43,12 @@ public:
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
-    mucrush::Settings readSettings (bool bypassed) const;
+    dustcomp::Settings readSettings (bool bypassed) const;
     void run (juce::AudioBuffer<float>&, bool bypassed);
     float value (const char* id) const { return params.getRawParameterValue (id)->load(); }
 
-    mucrush::Engine engine;
+    dustcomp::Engine engine;
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampling;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MuCrushProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DustCompProcessor)
 };

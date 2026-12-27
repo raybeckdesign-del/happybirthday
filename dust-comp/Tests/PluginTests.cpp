@@ -9,7 +9,7 @@ static void check (bool ok, const juce::String& what)
     std::cout << (ok ? "ok    " : "FAIL  ") << what << std::endl;
     if (! ok) ++failures;
 }
-static void set (MuCrushProcessor& p, const char* id, float v)
+static void set (DustCompProcessor& p, const char* id, float v)
 {
     auto* x = p.params.getParameter (id); x->setValueNotifyingHost (x->convertTo0to1 (v));
 }
@@ -24,7 +24,7 @@ static void drums (juce::AudioBuffer<float>& b, double fs) // synthetic kick + s
         for (int c = 0; c < b.getNumChannels(); ++c) b.setSample (c, i, v);
     }
 }
-static void process (MuCrushProcessor& p, juce::AudioBuffer<float>& b, int block, bool bypass = false)
+static void process (DustCompProcessor& p, juce::AudioBuffer<float>& b, int block, bool bypass = false)
 {
     juce::MidiBuffer midi;
     for (int i = 0; i < b.getNumSamples(); i += block)
@@ -37,7 +37,7 @@ static void process (MuCrushProcessor& p, juce::AudioBuffer<float>& b, int block
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
-    MuCrushProcessor p;
+    DustCompProcessor p;
 
     for (double fs : { 44100.0, 48000.0, 96000.0 })
     {
@@ -63,7 +63,7 @@ int main (int argc, char** argv)
 
     p.setPlayConfigDetails (2, 2, 48000, 512); p.prepareToPlay (48000, 512);
     juce::AudioBuffer<float> loop (2, 96000); drums (loop, 48000);
-    const auto names = MuCrushProcessor::presetNames();
+    const auto names = DustCompProcessor::presetNames();
     for (int i = 0; i < names.size(); ++i)
     {
         p.loadPreset (i); p.reset(); auto out = loop; float gr = 0;
@@ -76,7 +76,7 @@ int main (int argc, char** argv)
     { // Save and restore a session
         p.loadPreset (3); set (p, "threshold", -13.5f); set (p, "time", 4);
         juce::MemoryBlock state; p.getStateInformation (state);
-        MuCrushProcessor q; q.setStateInformation (state.getData(), (int) state.getSize()); bool same = true;
+        DustCompProcessor q; q.setStateInformation (state.getData(), (int) state.getSize()); bool same = true;
         for (int i = 0; i < p.getParameters().size(); ++i) same &= std::abs (p.getParameters()[i]->getValue() - q.getParameters()[i]->getValue()) < 1e-4f;
         check (same, "session save / restore keeps every control");
     }

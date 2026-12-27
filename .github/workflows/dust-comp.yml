@@ -1,12 +1,12 @@
-name: MuCrush plugin
+name: DUST COMP plugin
 on:
   push:
-    paths: ['mucrush/**', '.github/workflows/mucrush.yml']
+    paths: ['dust-comp/**', '.github/workflows/dust-comp.yml']
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: mucrush-${{ github.ref }}
+  group: dust-comp-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:
@@ -21,7 +21,7 @@ jobs:
     defaults:
       run:
         shell: bash
-        working-directory: mucrush
+        working-directory: dust-comp
     steps:
       - uses: actions/checkout@v4
       - run: cmake -B build -DCMAKE_BUILD_TYPE=Release
@@ -31,19 +31,19 @@ jobs:
         run: |
           curl -sSfL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/latest/download/${{ matrix.pluginval }}"
           7z x -y pluginval.zip > /dev/null || unzip -q pluginval.zip
-          "./${{ matrix.exe }}" --strictness-level 8 --validate-in-process --validate build/MuCrush_artefacts/Release/VST3/MuCrush.vst3
+          "./${{ matrix.exe }}" --strictness-level 8 --validate-in-process --validate "build/DustComp_artefacts/Release/VST3/DUST COMP.vst3"
       - name: Package
         run: |
-          mkdir -p dist && cp -R build/MuCrush_artefacts/Release/VST3/MuCrush.vst3 dist/
+          mkdir -p dist && cp -R "build/DustComp_artefacts/Release/VST3/DUST COMP.vst3" dist/
           if [ "$RUNNER_OS" = macOS ]; then
-            cp -R build/MuCrush_artefacts/Release/AU/MuCrush.component dist/
-            codesign --force --deep -s - dist/MuCrush.vst3 dist/MuCrush.component
-            (cd dist && ditto -c -k . ../MuCrush-macOS.zip)
+            cp -R "build/DustComp_artefacts/Release/AU/DUST COMP.component" dist/
+            codesign --force --deep -s - "dist/DUST COMP.vst3" "dist/DUST COMP.component"
+            (cd dist && ditto -c -k . ../DUST-COMP-macOS.zip)
           else
-            (cd dist && 7z a ../MuCrush-Windows.zip . > /dev/null)
+            (cd dist && 7z a ../DUST-COMP-Windows.zip . > /dev/null)
           fi
       - uses: actions/upload-artifact@v4
         with:
-          name: MuCrush-${{ matrix.name }}
-          path: mucrush/MuCrush-*.zip
+          name: DUST-COMP-${{ matrix.name }}
+          path: dust-comp/DUST-COMP-*.zip
           if-no-files-found: error

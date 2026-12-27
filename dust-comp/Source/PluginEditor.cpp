@@ -115,7 +115,7 @@ void ReductionMeter::paint (juce::Graphics& g)
 }
 
 //==============================================================================
-Knob::Knob (MuCrushProcessor& p, const char* id, juce::String text)
+Knob::Knob (DustCompProcessor& p, const char* id, juce::String text)
     : slider (juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow),
       caption (std::move (text)),
       attachment (p.params, id, slider)
@@ -142,7 +142,7 @@ void Knob::resized()
 }
 
 //==============================================================================
-Panel::Panel (MuCrushProcessor& p)
+Panel::Panel (DustCompProcessor& p)
     : processor (p),
       input (p, "input", "INPUT"), threshold (p, "threshold", "THRESHOLD"), time (p, "time", "TIME CONSTANT"),
       ratio (p, "ratio", "DC THRESHOLD"), sidechain (p, "schpf", "SIDECHAIN HPF"),
@@ -155,7 +155,7 @@ Panel::Panel (MuCrushProcessor& p)
         addAndMakeVisible (k);
     addAndMakeVisible (meter);
 
-    preset.addItemList (MuCrushProcessor::presetNames(), 1);
+    preset.addItemList (DustCompProcessor::presetNames(), 1);
     preset.setTextWhenNothingSelected ("Presets");
     preset.setTitle ("Presets");
     preset.onChange = [this] { processor.loadPreset (preset.getSelectedItemIndex()); };
@@ -199,7 +199,7 @@ void Panel::paint (juce::Graphics& g)
 
     g.setColour (ink);
     g.setFont (font (30, true));
-    g.drawText ("MuCrush", 24, 16, 200, 40, juce::Justification::centredLeft);
+    g.drawText ("DUST COMP", 24, 16, 200, 40, juce::Justification::centredLeft);
     g.setFont (font (14));
     g.setColour (dim);
     g.drawText ("STEREO", 450, 24, 64, 26, juce::Justification::centredRight);
@@ -229,7 +229,7 @@ void Panel::timerCallback()
 }
 
 //==============================================================================
-MuCrushEditor::MuCrushEditor (MuCrushProcessor& p) : AudioProcessorEditor (p), panel (p)
+DustCompEditor::DustCompEditor (DustCompProcessor& p) : AudioProcessorEditor (p), panel (p)
 {
     addAndMakeVisible (panel);
     setResizable (true, true);
@@ -238,7 +238,7 @@ MuCrushEditor::MuCrushEditor (MuCrushProcessor& p) : AudioProcessorEditor (p), p
     setSize (Panel::width, Panel::height);
 }
 
-void MuCrushEditor::resized()
+void DustCompEditor::resized()
 {
     panel.setTransform (juce::AffineTransform::scale ((float) getWidth() / Panel::width));
 }

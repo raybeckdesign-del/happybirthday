@@ -2,7 +2,7 @@
 #include "../Source/Dsp.h"
 #include <cstdio>
 #include <vector>
-using namespace mucrush;
+using namespace dustcomp;
 
 static int failures = 0;
 static void check (bool ok, const char* what, double value)

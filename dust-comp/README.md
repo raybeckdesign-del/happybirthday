@@ -1,4 +1,4 @@
-# MuCrush
+# DUST COMP
 
 A drum-bus compressor plugin (VST3, plus AU on macOS): a feedback vari-mu
 compressor modelled on the behaviour of the Fairchild 660/670, feeding a separate
@@ -7,7 +7,7 @@ distortion path that you blend against the main signal.
     in → INPUT → vari-mu compressor → tube stage ─┬─ MAIN LEVEL ───────────────┬→ MIX → OUTPUT
                                                   └─ DISTORTION → TONE → DIST LEVEL ┘
 
-![MuCrush panel](panel.png)
+![DUST COMP panel](panel.png)
 
 ## Controls
 
@@ -43,13 +43,13 @@ oversampling, and the latency is reported to the host.
 ## Install
 
 Each push that touches this folder builds both platforms: repository **Actions**
-tab → **MuCrush plugin** → latest run → **Artifacts**.
+tab → **DUST COMP plugin** → latest run → **Artifacts**.
 
-- **macOS**: copy `MuCrush.vst3` to `~/Library/Audio/Plug-Ins/VST3` and
-  `MuCrush.component` to `~/Library/Audio/Plug-Ins/Components`. The build is not
+- **macOS**: copy `DUST COMP.vst3` to `~/Library/Audio/Plug-Ins/VST3` and
+  `DUST COMP.component` to `~/Library/Audio/Plug-Ins/Components`. The build is not
   notarised, so clear the download flag once:
-  `xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/MuCrush.vst3 ~/Library/Audio/Plug-Ins/Components/MuCrush.component`
-- **Windows**: copy `MuCrush.vst3` to `C:\Program Files\Common Files\VST3`.
+  `xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/"DUST COMP.vst3" ~/Library/Audio/Plug-Ins/Components/"DUST COMP.component"`
+- **Windows**: copy `DUST COMP.vst3` to `C:\Program Files\Common Files\VST3`.
 
 Then rescan plugins in your DAW.
 

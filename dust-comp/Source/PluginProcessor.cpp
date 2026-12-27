@@ -25,7 +25,7 @@ const std::vector<Preset>& presets()
 }
 }
 
-juce::AudioProcessorValueTreeState::ParameterLayout MuCrushProcessor::createLayout()
+juce::AudioProcessorValueTreeState::ParameterLayout DustCompProcessor::createLayout()
 {
     using Range = juce::NormalisableRange<float>;
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
@@ -74,21 +74,21 @@ juce::AudioProcessorValueTreeState::ParameterLayout MuCrushProcessor::createLayo
     return layout;
 }
 
-MuCrushProcessor::MuCrushProcessor()
+DustCompProcessor::DustCompProcessor()
     : AudioProcessor (BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo())
                                        .withOutput ("Output", juce::AudioChannelSet::stereo())),
-      params (*this, nullptr, "MuCrush", createLayout())
+      params (*this, nullptr, "DustComp", createLayout())
 {
 }
 
-bool MuCrushProcessor::isBusesLayoutSupported (const BusesLayout& layout) const
+bool DustCompProcessor::isBusesLayoutSupported (const BusesLayout& layout) const
 {
     const auto out = layout.getMainOutputChannelSet();
     return out == layout.getMainInputChannelSet()
         && (out == juce::AudioChannelSet::mono() || out == juce::AudioChannelSet::stereo());
 }
 
-void MuCrushProcessor::prepareToPlay (double sampleRate, int maxBlock)
+void DustCompProcessor::prepareToPlay (double sampleRate, int maxBlock)
 {
     // Linear-phase, so Mix and the main/distortion blend stay phase-coherent.
     oversampling = std::make_unique<juce::dsp::Oversampling<float>> ((size_t) juce::jmax (1, getTotalNumOutputChannels()),
@@ -100,7 +100,7 @@ void MuCrushProcessor::prepareToPlay (double sampleRate, int maxBlock)
     engine.prepare (sampleRate * (1 << oversamplingStages));
 }
 
-void MuCrushProcessor::reset()
+void DustCompProcessor::reset()
 {
     if (oversampling != nullptr)
     {
@@ -109,15 +109,15 @@ void MuCrushProcessor::reset()
     }
 }
 
-mucrush::Settings MuCrushProcessor::readSettings (bool bypassed) const
+dustcomp::Settings DustCompProcessor::readSettings (bool bypassed) const
 {
-    mucrush::Settings s;
+    dustcomp::Settings s;
     s.inputDb      = value ("input");
     s.thresholdDb  = value ("threshold");
     s.timeConstant = juce::roundToInt (value ("time"));
     s.ratio        = value ("ratio") * 0.01;
     s.sidechainHz  = value ("schpf");
-    s.stereo       = (mucrush::StereoMode) juce::roundToInt (value ("stereo"));
+    s.stereo       = (dustcomp::StereoMode) juce::roundToInt (value ("stereo"));
     s.distortion   = value ("distortion") * 0.01;
     s.toneHz       = value ("tone");
     s.distLevelDb  = value ("distlevel");
@@ -127,7 +127,7 @@ mucrush::Settings MuCrushProcessor::readSettings (bool bypassed) const
     return s;
 }
 
-void MuCrushProcessor::run (juce::AudioBuffer<float>& buffer, bool bypassed)
+void DustCompProcessor::run (juce::AudioBuffer<float>& buffer, bool bypassed)
 {
     juce::ScopedNoDenormals noDenormals;
     if (oversampling == nullptr || buffer.getNumSamples() == 0) return;
@@ -143,17 +143,17 @@ void MuCrushProcessor::run (juce::AudioBuffer<float>& buffer, bool bypassed)
     outputPeak = juce::jmax (outputPeak.load(), buffer.getMagnitude (0, buffer.getNumSamples()));
 }
 
-void MuCrushProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)         { run (buffer, false); }
-void MuCrushProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) { run (buffer, true); }
+void DustCompProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)         { run (buffer, false); }
+void DustCompProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) { run (buffer, true); }
 
-juce::StringArray MuCrushProcessor::presetNames()
+juce::StringArray DustCompProcessor::presetNames()
 {
     juce::StringArray names;
     for (auto& p : presets()) names.add (p.name);
     return names;
 }
 
-void MuCrushProcessor::loadPreset (int index)
+void DustCompProcessor::loadPreset (int index)
 {
     if (! juce::isPositiveAndBelow (index, (int) presets().size())) return;
     const auto& preset = presets()[(size_t) index];
@@ -171,17 +171,17 @@ void MuCrushProcessor::loadPreset (int index)
     }
 }
 
-void MuCrushProcessor::getStateInformation (juce::MemoryBlock& data)
+void DustCompProcessor::getStateInformation (juce::MemoryBlock& data)
 {
     if (auto xml = params.copyState().createXml()) copyXmlToBinary (*xml, data);
 }
 
-void MuCrushProcessor::setStateInformation (const void* data, int size)
+void DustCompProcessor::setStateInformation (const void* data, int size)
 {
     if (auto xml = getXmlFromBinary (data, size))
         if (xml->hasTagName (params.state.getType()))
             params.replaceState (juce::ValueTree::fromXml (*xml));
 }
 
-juce::AudioProcessorEditor* MuCrushProcessor::createEditor() { return new MuCrushEditor (*this); }
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()     { return new MuCrushProcessor(); }
+juce::AudioProcessorEditor* DustCompProcessor::createEditor() { return new DustCompEditor (*this); }
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()     { return new DustCompProcessor(); }

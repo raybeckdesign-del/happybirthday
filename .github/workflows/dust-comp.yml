@@ -1,0 +1,51 @@
+name: DUST COMP plugin
+on:
+  push:
+    paths: ['dust-comp/**', '.github/workflows/dust-comp.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: dust-comp-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS, os: macos-latest, pluginval: pluginval_macOS.zip, exe: pluginval.app/Contents/MacOS/pluginval }
+          # Same universal build, tested on Intel; also a separate runner pool when Apple Silicon is full.
+          - { name: macOS-from-Intel, os: macos-15-intel, pluginval: pluginval_macOS.zip, exe: pluginval.app/Contents/MacOS/pluginval }
+          - { name: Windows, os: windows-latest, pluginval: pluginval_Windows.zip, exe: pluginval.exe }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: dust-comp
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build --config Release --parallel 4
+      - run: ctest --test-dir build -C Release --output-on-failure -j 2
+      - name: Validate the VST3 in a plugin host
+        run: |
+          curl -sSfL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/latest/download/${{ matrix.pluginval }}"
+          7z x -y pluginval.zip > /dev/null || unzip -q pluginval.zip
+          "./${{ matrix.exe }}" --strictness-level 8 --validate-in-process --validate "build/DustComp_artefacts/Release/VST3/DUST COMP.vst3"
+      - name: Package
+        run: |
+          mkdir -p dist && cp -R "build/DustComp_artefacts/Release/VST3/DUST COMP.vst3" dist/
+          if [ "$RUNNER_OS" = macOS ]; then
+            cp -R "build/DustComp_artefacts/Release/AU/DUST COMP.component" dist/
+            codesign --force --deep -s - "dist/DUST COMP.vst3" "dist/DUST COMP.component"
+            (cd dist && ditto -c -k . ../DUST-COMP-macOS.zip)
+          else
+            (cd dist && 7z a ../DUST-COMP-Windows.zip . > /dev/null)
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DUST-COMP-${{ matrix.name }}
+          path: dust-comp/DUST-COMP-*.zip
+          if-no-files-found: error
